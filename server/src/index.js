@@ -1,5 +1,7 @@
 import './config/supabaseAdmin.js';
 import { fileURLToPath } from 'node:url';
+import { hospitalRoutes } from './routes/hospitalRoutes.js';
+import { donorRoutes } from './routes/donorRoutes.js';
 import { dispatchRoutes } from './routes/dispatchRoutes.js';
 import { startSmsWorker } from './services/smsService.js';
 
@@ -16,6 +18,8 @@ app.use(cors({ origin }));
 app.use(express.json({ limit: '16kb' }));
 app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 app.use('/api', dispatchRoutes);
+app.use('/api/hospitals', hospitalRoutes);
+app.use('/api/donors', donorRoutes);
 app.use((error, _req, res, _next) => {
   res.status(error.status === 400 || error.type === 'entity.too.large' ? 400 : 500).json({ error: 'Invalid request.' });
 });

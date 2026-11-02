@@ -22,7 +22,7 @@ const supabaseKey = (
 
 if (!supabaseUrl || !supabaseKey) {
   throw new Error(
-    'Missing SUPABASE_URL or SUPABASE_SECRET_KEY in server/.env'
+    'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in server/.env'
   );
 }
 
@@ -58,7 +58,7 @@ if (!isSecretKey) {
 
 if (!isSecretKey && !isServiceRoleJwt) {
   throw new Error(
-    'SUPABASE_SECRET_KEY must be a valid service_role JWT or Supabase secret key.'
+    'SUPABASE_SERVICE_ROLE_KEY must be a valid service_role JWT or Supabase secret key.'
   );
 }
 

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { authenticateUser, requireRole } from '../middleware/auth.js';
 import { timingSafeEqual } from 'node:crypto';
 import { createDispatch, acceptDispatch, inboundSms } from '../controllers/dispatchController.js';
 
@@ -16,6 +17,6 @@ function requireToken(variable) {
   };
 }
 export const dispatchRoutes = Router();
-dispatchRoutes.post('/alerts', requireToken('DISPATCH_API_TOKEN'), createDispatch);
-dispatchRoutes.post('/alerts/:alertId/accept', requireToken('DISPATCH_API_TOKEN'), acceptDispatch);
+dispatchRoutes.post('/alerts', authenticateUser, requireRole('hospital_staff', 'admin'), createDispatch);
+dispatchRoutes.post('/alerts/:alertId/accept', authenticateUser, requireRole('donor'), acceptDispatch);
 dispatchRoutes.post('/sms/inbound', requireToken('SMS_WEBHOOK_TOKEN'), inboundSms);

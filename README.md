@@ -25,8 +25,7 @@ in server code. Browser code can import `supabase` from
 
 Before adding tables or authentication flows, configure Row Level Security and
 policies for browser access, and set the Auth Site URL and allowed redirect URLs
-in the Supabase dashboard. There are no database migrations or access policies
-in this repository yet; local configuration checks do not verify hosted keys,
+in the Supabase dashboard. Local configuration checks do not verify hosted keys,
 schema, policies, or dashboard settings.
 
 Validation: `npm run build --prefix client` and `npm run lint --prefix client`.
@@ -45,19 +44,38 @@ hospitals, stock and donors; locations are WGS84 geography points. Phone numbers
 must be unique E.164 values. Urgency accepts low, medium, high or critical.
 
 Configure the server-only environment variables in `server/.env.example`.
-`POST /api/alerts` and `POST /api/alerts/:alertId/accept` require
-`Authorization: Bearer <DISPATCH_API_TOKEN>`. These are trusted backend endpoints;
-user-facing clients need an authenticated backend that authorizes the hospital
-or donor identity before calling them. The inbound endpoint requires the
-separate `SMS_WEBHOOK_TOKEN`; live providers need a trusted adapter that validates
-the provider signature, normalizes `{ from, text }`, and supplies that token.
-Do not expose either token to clients. Unauthorized requests return 401.
+Client API requests use `Authorization: Bearer <supabase_access_token>`.
+`POST /api/alerts` requires hospital_staff or admin; requestedBy comes from the
+verified user, and staff dispatches always use their assigned hospital. Admins
+supply hospitalId in the body. `POST /api/alerts/:alertId/accept` requires a donor
+and resolves the donor from the authenticated profile (body: `{ etaMinutes }`).
+The inbound SMS endpoint still requires the server-only `SMS_WEBHOOK_TOKEN`;
+provider adapters must validate provider signatures before forwarding requests.
+
+Apply `server/migrations/003_auth_rbac.sql` after the baseline to add roles,
+staff assignments, the phone alias and hospital verification state. It is an
+additive upgrade for the checked-in baseline; review it against an existing
+hosted schema first. Profile IDs must match Supabase Auth user IDs. Provision
+profiles and assign privileged roles/staff memberships through trusted admin
+tooling. Existing seeded profiles are not automatically Auth accounts.
+
+`PUT /api/hospitals/:id/stock` accepts `{ bloodType, unitsAvailable }` for the
+assigned staff hospital or any hospital for admins. `POST /api/hospitals` accepts
+`{ name, latitude, longitude }`, and `PATCH /api/hospitals/:id/verify` marks a
+hospital verified; both require admin. Donors can update their own location with
+`PATCH /api/donors/me/location` (`{ latitude, longitude }`), update availability
+with `PATCH /api/donors/me/availability` (`{ available: boolean }`), and retrieve
+response history with `GET /api/donors/me/history`. These routes resolve donors
+by `donors.profile_id = req.user.id`, using the existing schema relationship.
 
 Inbound replies use `YES <alert UUID> [ETA minutes]` or
 `ACCEPT <alert UUID> [ETA minutes]` (optional `REF` prefix before the UUID).
 Omitted ETA is recorded as 0. SMS instructions contain the alert UUID.
 
-The server polls a durable SMS outbox every five seconds. Gateway acceptance
+The server polls a durable SMS outbox five seconds after each completed pass.
+Queue failures back off for 5, 10, 20, 40, then 60 seconds, resetting after a
+successful pass. Missing outbox tables or RPCs produce one migration warning
+and are checked once a minute until recovery. Gateway acceptance
 creates a `sent` log; it does not prove handset delivery. Jobs retry up to ten
 times; monitor failed jobs and requeue after resolving the provider issue.
 Delivery is at least once: a crash after provider acceptance but before logging
