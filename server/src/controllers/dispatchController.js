@@ -22,7 +22,12 @@ function failure(res, error) {
 }
 export async function createDispatch(req, res) {
   try {
-    const { hospitalId, bloodType, unitsNeeded, urgency, requestedBy, notes } = req.body || {};
+    const { bloodType, unitsNeeded, urgency, notes } = req.body || {};
+    const requestedBy = req.user.id;
+    if (req.user.role === 'hospital_staff' && !req.user.hospitalId) {
+      return res.status(403).json({ error: 'Forbidden: No hospital assigned.' });
+    }
+    const hospitalId = req.user.hospitalId || req.body?.hospitalId;
     id(hospitalId, 'hospitalId'); id(requestedBy, 'requestedBy');
     const types = compatibleBloodTypes(bloodType);
     if (!types) throw bad('Invalid bloodType.');
@@ -61,7 +66,14 @@ export async function acceptAlert({ alertId, donorId, etaMinutes, responseSource
   return { success: true, message: 'Acceptance logged and alert closed.' };
 }
 export async function acceptDispatch(req, res) {
-  try { return res.status(200).json(await acceptAlert({ ...req.body, alertId: req.params.alertId })); }
+  try {
+    const donor = await result(db.from('donors').select('id').eq('profile_id', req.user.id).maybeSingle());
+    if (!donor) return res.status(404).json({ error: 'Donor not found.' });
+    return res.status(200).json(await acceptAlert({
+      alertId: req.params.alertId, donorId: donor.id,
+      etaMinutes: req.body?.etaMinutes, responseSource: 'web'
+    }));
+  }
   catch (error) { return failure(res, error); }
 }
 export async function inboundSms(req, res) {

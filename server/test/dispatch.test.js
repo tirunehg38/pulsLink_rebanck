@@ -3,9 +3,15 @@ import assert from 'node:assert/strict';
 import { compatibleBloodTypes } from '../src/services/bloodCompatibility.js';
 process.env.SUPABASE_URL = 'http://127.0.0.1:54321';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_test';
-process.env.DISPATCH_API_TOKEN = 'test-token';
+
 process.env.SMS_WEBHOOK_TOKEN = 'sms-token';
 const { app } = await import('../src/index.js');
+const { supabaseAdmin: db } = await import('../src/config/supabaseClient.js');
+const userId = '11111111-1111-4111-8111-111111111111';
+db.auth.getUser = async () => ({ data: { user: { id: userId } }, error: null });
+db.from = () => ({ select() { return this; }, eq() { return this; }, async maybeSingle() {
+  return { data: { id: userId, role: 'admin' }, error: null };
+} });
 
 test('RBC compatibility is recipient-specific and returns independent arrays', () => {
   assert.deepEqual(compatibleBloodTypes(' o- '), ['O-']);
@@ -23,7 +29,7 @@ test('routes enforce authorization and reject invalid inputs before querying the
     for (const [path, token, body, status] of [
       ['/api/alerts', '', {}, 401],
       ['/api/alerts', 'test-token', {}, 400],
-      ['/api/alerts/not-a-uuid/accept', 'test-token', {}, 400],
+      ['/api/alerts/not-a-uuid/accept', 'test-token', {}, 403],
       ['/api/sms/inbound', 'sms-token', { from: '+251911123456', text: 'yesterday' }, 400],
       ['/api/sms/inbound', 'sms-token', { from: 'invalid', text: 'YES' }, 400]
     ]) {

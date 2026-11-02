@@ -24,31 +24,106 @@ export async function sendSms(to, text, id) {
   }
   throw new Error('Unsupported SMS provider');
 }
+const BASE_INTERVAL_MS = 5000;
+const MAX_BACKOFF_MS = 60000;
+const QUERY_TIMEOUT_MS = 30000;
 let running = false;
+let failures = 0;
+let retryAt = 0;
+let missingOutbox = false;
+let worker;
+
+function isMissingOutbox(error) {
+  // PostgREST also reports a missing RPC when migrations have not been applied.
+  return ['42P01', '42883', 'PGRST202', 'PGRST205'].includes(error?.code);
+}
+function isConnectionError(error) {
+  const description = [error?.code, error?.message, error?.details,
+    error?.cause?.code, error?.cause?.message].filter(Boolean).join(' ');
+  return /fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|abort|timeout/i.test(description);
+}
+async function queueQuery(name, parameters) {
+  const { data, error } = await db.rpc(name, parameters)
+    .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
+  if (error) throw error;
+  return data;
+}
+function pauseQueue(error) {
+  // No raw Supabase errors: they can contain request details or credentials.
+  if (isMissingOutbox(error)) {
+    if (!missingOutbox) console.warn('[SMS Queue] Outbox table not found. Waiting for migration.');
+    missingOutbox = true;
+    retryAt = Date.now() + MAX_BACKOFF_MS;
+    return;
+  }
+  missingOutbox = false;
+  failures = Math.min(failures + 1, 5);
+  const delay = Math.min(BASE_INTERVAL_MS * 2 ** (failures - 1), MAX_BACKOFF_MS);
+  retryAt = Date.now() + delay;
+  if (isConnectionError(error)) {
+    console.warn(`[SMS Queue] Network/Database connection unavailable. Retrying in ${delay / 1000}s...`);
+  } else {
+    console.warn(`[SMS Queue] Database query failed. Retrying in ${delay / 1000}s...`);
+  }
+}
+
 export async function drainSmsQueue() {
-  if (running) return;
+  // Controller-triggered drains must respect the same circuit as scheduled polls.
+  if (running || Date.now() < retryAt) return;
   running = true;
   try {
-    const { data: jobs, error } = await db.rpc('claim_dispatch_sms');
-    if (error) throw error;
+    // The baseline uses dispatch_sms_outbox.state = 'queued' (not status =
+    // 'pending'). This RPC atomically claims queued and expired in-flight jobs.
+    const jobs = await queueQuery('claim_dispatch_sms');
     for (const job of jobs || []) {
+      let sent = false;
       try {
         await sendSms(job.phone_number, job.message, job.id);
-        const { error: finishError } = await db.rpc('finish_dispatch_sms', { p_id: job.id, p_sent: true });
-        if (finishError) throw finishError;
-      } catch (error) {
-        console.error('SMS job failed', { jobId: job.id, code: error.code || 'SMS_ERROR' });
-        const { error: retryError } = await db.rpc('finish_dispatch_sms', { p_id: job.id, p_sent: false });
-        if (retryError) console.error('SMS retry update failed', { jobId: job.id });
+        sent = true;
+      } catch {
+        console.warn('[SMS Queue] SMS delivery failed; job scheduled for retry.', { jobId: job.id });
+      }
+      // An acknowledgement failure is a queue outage, not a gateway failure.
+      // Leave the claim intact so the database lease controls redelivery.
+      await queueQuery('finish_dispatch_sms', { p_id: job.id, p_sent: sent });
+      if (sent && (process.env.SMS_PROVIDER || 'mock') === 'mock') {
+        console.info('[SMS Queue] Mock dispatch processed.', { jobId: job.id, kind: job.kind });
       }
     }
+    failures = 0;
+    missingOutbox = false;
+    retryAt = 0;
   } catch (error) {
-    console.error('SMS queue failed', { code: error.code || 'QUEUE_ERROR' });
-  } finally { running = false; }
+    pauseQueue(error);
+  } finally {
+    running = false;
+  }
 }
+
 export function startSmsWorker() {
-  void drainSmsQueue();
-  const timer = setInterval(() => { void drainSmsQueue(); }, 5000);
-  timer.unref();
-  return timer;
+  if (worker) return worker;
+  let stopped = false;
+  let timer;
+  const handle = {
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+      if (worker === handle) worker = undefined;
+    }
+  };
+  worker = handle;
+  async function poll() {
+    try {
+      await drainSmsQueue();
+    } finally {
+      if (!stopped) {
+        // Schedule after completion, so slow requests cannot pile up polls.
+        const delay = retryAt > Date.now() ? retryAt - Date.now() : BASE_INTERVAL_MS;
+        timer = setTimeout(poll, delay);
+        timer.unref();
+      }
+    }
+  }
+  void poll();
+  return handle;
 }
