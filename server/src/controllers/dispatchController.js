@@ -40,12 +40,75 @@ export async function createDispatch(req, res) {
       p_hospital_id: hospitalId, p_compatible_types: types, p_units_needed: unitsNeeded
     }));
     const matchedHospital = stock?.[0];
+    const targetHospitalId = matchedHospital?.hospital_id || matchedHospital?.id;
+
+    let isReserved = false;
+    let bloodTypeToReserve = bloodType.trim().toUpperCase();
+
+    if (targetHospitalId) {
+      // Determine exact or compatible blood type with sufficient units available
+      const { data: availableStock } = await db
+        .from('blood_inventory')
+        .select('blood_type, units_available')
+        .eq('hospital_id', targetHospitalId);
+
+      if (Array.isArray(availableStock) && availableStock.length > 0) {
+        const exact = availableStock.find(s => s.blood_type === bloodTypeToReserve && s.units_available >= unitsNeeded);
+        const compatible = availableStock.find(s => types.includes(s.blood_type) && s.units_available >= unitsNeeded);
+        if (exact) {
+          bloodTypeToReserve = exact.blood_type;
+        } else if (compatible) {
+          bloodTypeToReserve = compatible.blood_type;
+        }
+      }
+
+      // Atomically reserve stock from the matched hospital to prevent double-allocation
+      const { data: reservation, error: reserveError } = await db.rpc('reserve_blood_units', {
+        p_hospital_id: targetHospitalId,
+        p_blood_type: bloodTypeToReserve,
+        p_units_to_reserve: unitsNeeded
+      });
+
+      if (!reserveError && reservation?.[0]?.success === true) {
+        isReserved = true;
+      }
+    } else if (matchedHospital) {
+      isReserved = true;
+    }
+
+    // Tier 1: Inter-hospital transfer if stock was successfully reserved
+    if (matchedHospital && isReserved) {
+      const alert = await result(db.from('emergency_alerts').insert({
+        hospital_id: hospitalId,
+        blood_type: bloodType.trim().toUpperCase(),
+        units_needed: unitsNeeded,
+        urgency,
+        requested_by: requestedBy,
+        status: 'fulfilled',
+        notes: `Inter-hospital transfer arranged with ${matchedHospital.hospital_name}. Reserved ${unitsNeeded} units of ${bloodTypeToReserve}.`
+      }).select().single());
+
+      return res.status(200).json({
+        tier: 1,
+        type: 'TRANSFER',
+        hospital: matchedHospital,
+        unitsReserved: unitsNeeded,
+        bloodTypeReserved: bloodTypeToReserve,
+        alert
+      });
+    }
+
+    // Tier 2: Fallback to matching registered donors if stock is unavailable or reservation failed
     const alert = await result(db.from('emergency_alerts').insert({
-      hospital_id: hospitalId, blood_type: bloodType.trim().toUpperCase(), units_needed: unitsNeeded,
-      urgency, requested_by: requestedBy, status: matchedHospital ? 'fulfilled' : 'matching',
-      notes: matchedHospital ? `Inter-hospital transfer arranged with ${matchedHospital.hospital_name}` : notes?.trim() || null
+      hospital_id: hospitalId,
+      blood_type: bloodType.trim().toUpperCase(),
+      units_needed: unitsNeeded,
+      urgency,
+      requested_by: requestedBy,
+      status: 'matching',
+      notes: notes?.trim() || (matchedHospital && !isReserved ? `Inter-hospital stock conflict; fell back to donor dispatch.` : null)
     }).select().single());
-    if (matchedHospital) return res.status(200).json({ tier: 1, type: 'TRANSFER', hospital: matchedHospital });
+
     const donors = await result(db.rpc('match_eligible_donors', {
       p_hospital_id: hospitalId, p_compatible_types: types, p_radius_meters: 15000
     }));
