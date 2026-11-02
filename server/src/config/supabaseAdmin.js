@@ -1,30 +1,68 @@
 
-const path = require('node:path');
-const { createClient } = require('@supabase/supabase-js');
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import { createClient } from '@supabase/supabase-js';
 
-// Resolve from this file so startup works from either the repo or server directory.
-require('dotenv').config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Load environment variables from server/.env
+dotenv.config({
+  path: path.resolve(__dirname, '../../.env'),
+  quiet: true
+});
 
 const supabaseUrl = process.env.SUPABASE_URL?.trim();
-const supabaseKey = process.env.SUPABASE_SECRET_KEY?.trim();
+
+const supabaseKey = (
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SECRET_KEY
+)?.trim();
 
 if (!supabaseUrl || !supabaseKey) {
-  throw new Error('Set SUPABASE_URL and SUPABASE_SECRET_KEY in server/.env or the server environment.');
+  throw new Error(
+    'Missing SUPABASE_URL or SUPABASE_SECRET_KEY in server/.env'
+  );
 }
 
-let url;
+// Validate Supabase URL
+let parsedUrl;
+
 try {
-  url = new URL(supabaseUrl);
+  parsedUrl = new URL(supabaseUrl);
 } catch {
   throw new Error('SUPABASE_URL must be a valid HTTP(S) URL.');
 }
-if (!['http:', 'https:'].includes(url.protocol)) {
-  throw new Error('SUPABASE_URL must be a valid HTTP(S) URL.');
-}
-if (!supabaseKey.startsWith('sb_secret_')) {
-  throw new Error('SUPABASE_SECRET_KEY must be a Supabase secret key (sb_secret_...).');
+
+if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+  throw new Error('SUPABASE_URL must use HTTP or HTTPS.');
 }
 
+// Validate service-role or secret key
+const isSecretKey = supabaseKey.startsWith('sb_secret_');
+
+let isServiceRoleJwt = false;
+
+if (!isSecretKey) {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(supabaseKey.split('.')[1], 'base64url').toString()
+    );
+
+    isServiceRoleJwt = payload.role === 'service_role';
+  } catch {
+    isServiceRoleJwt = false;
+  }
+}
+
+if (!isSecretKey && !isServiceRoleJwt) {
+  throw new Error(
+    'SUPABASE_SECRET_KEY must be a valid service_role JWT or Supabase secret key.'
+  );
+}
+
+// Create Supabase admin client
 const supabaseAdmin = createClient(
   supabaseUrl,
   supabaseKey,
@@ -37,4 +75,5 @@ const supabaseAdmin = createClient(
   }
 );
 
-module.exports = { supabaseAdmin };
+export { supabaseAdmin };
+export default supabaseAdmin;

@@ -1,16 +1,24 @@
-require('./config/supabaseAdmin');
+import './config/supabaseAdmin.js';
+import { fileURLToPath } from 'node:url';
+import { dispatchRoutes } from './routes/dispatchRoutes.js';
+import { startSmsWorker } from './services/smsService.js';
 
-const express = require('express');
-const cors = require('cors');
-const http = require('node:http');
-const { Server } = require('socket.io');
+import express from 'express';
+import cors from 'cors';
+import http from 'node:http';
+import { Server } from 'socket.io';
 
 const app = express();
 const server = http.createServer(app);
 const origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 
 app.use(cors({ origin }));
-app.use(express.json());
+app.use(express.json({ limit: '16kb' }));
+app.use(express.urlencoded({ extended: false, limit: '16kb' }));
+app.use('/api', dispatchRoutes);
+app.use((error, _req, res, _next) => {
+  res.status(error.status === 400 || error.type === 'entity.too.large' ? 400 : 500).json({ error: 'Invalid request.' });
+});
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' });
@@ -18,7 +26,8 @@ app.get('/health', (_req, res) => {
 
 const io = new Server(server, { cors: { origin } });
 
-if (require.main === module) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  startSmsWorker();
   const port = process.env.PORT || 3000;
   server.on('error', (error) => {
     console.error('Server failed to start:', error.message);
@@ -29,4 +38,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, io };
+export { app, server, io };
