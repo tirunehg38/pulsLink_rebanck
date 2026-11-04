@@ -3,7 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { hospitalRoutes } from './routes/hospitalRoutes.js';
 import { donorRoutes } from './routes/donorRoutes.js';
 import { dispatchRoutes } from './routes/dispatchRoutes.js';
+import { profileRoutes } from './routes/profileRoutes.js';
+import { adminRoutes } from './routes/adminRoutes.js';
 import { startSmsWorker } from './services/smsService.js';
+import { initSocket } from './services/socketService.js';
 
 import express from 'express';
 import cors from 'cors';
@@ -17,9 +20,13 @@ const origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 app.use(cors({ origin }));
 app.use(express.json({ limit: '16kb' }));
 app.use(express.urlencoded({ extended: false, limit: '16kb' }));
+
 app.use('/api', dispatchRoutes);
 app.use('/api/hospitals', hospitalRoutes);
 app.use('/api/donors', donorRoutes);
+app.use('/api/profiles', profileRoutes);
+app.use('/api/admin', adminRoutes);
+
 app.use((error, _req, res, _next) => {
   res.status(error.status === 400 || error.type === 'entity.too.large' ? 400 : 500).json({ error: 'Invalid request.' });
 });
@@ -29,14 +36,24 @@ app.get('/health', (_req, res) => {
 });
 
 const io = new Server(server, { cors: { origin } });
+initSocket(io);
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   startSmsWorker();
   const port = process.env.PORT || 3000;
   server.on('error', (error) => {
     console.error('Server failed to start:', error.message);
-    process.exitCode = 1;
+    process.exit(1);
   });
+
+  const shutdown = () => {
+    server.close(() => {
+      process.exit(0);
+    });
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
   server.listen(port, () => {
     console.log(`Server listening on port ${server.address().port}`);
   });
