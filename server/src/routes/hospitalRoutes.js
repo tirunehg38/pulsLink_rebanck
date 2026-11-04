@@ -7,6 +7,11 @@ import {
   updateHospitalStock,
   reserveHospitalStock
 } from '../controllers/hospitalStockController.js';
+import {
+  getHospitals,
+  getHospitalById,
+  updateHospital
+} from '../controllers/hospitalController.js';
 
 export const hospitalRoutes = Router();
 
@@ -29,11 +34,15 @@ hospitalRoutes.get('/:id/stock', optionalAuthenticateUser, getHospitalStock);
 // PUT /api/hospitals/:id/stock -> Protected by authenticateUser and requireRole('hospital_staff', 'admin')
 hospitalRoutes.put('/:id/stock', authenticateUser, requireRole('hospital_staff', 'admin'), updateHospitalStock);
 
-// POST /api/hospitals/:id/stock/reserve -> Protected by authenticateUser and requireRole('hospital_staff', 'admin')
-hospitalRoutes.post('/:id/stock/reserve', authenticateUser, requireRole('hospital_staff', 'admin'), reserveHospitalStock);
+// POST /api/hospitals/:id/stock/reserve and /api/hospitals/stock/reserve
 hospitalRoutes.post('/stock/reserve', authenticateUser, requireRole('hospital_staff', 'admin'), reserveHospitalStock);
+hospitalRoutes.post('/:id/stock/reserve', authenticateUser, requireRole('hospital_staff', 'admin'), reserveHospitalStock);
 
-// 2. Hospital Management Endpoints
+// 2. Hospital Directory Endpoints
+// GET /api/hospitals -> List hospitals (supports ?lat=&lng=&radius=&verified=)
+hospitalRoutes.get('/', optionalAuthenticateUser, getHospitals);
+
+// POST /api/hospitals -> Admin creates a hospital
 hospitalRoutes.post('/', authenticateUser, requireRole('admin'), async (req, res) => {
   try {
     const { name } = req.body || {};
@@ -50,6 +59,13 @@ hospitalRoutes.post('/', authenticateUser, requireRole('admin'), async (req, res
   }
 });
 
+// GET /api/hospitals/:id -> Retrieve hospital details & stock
+hospitalRoutes.get('/:id', optionalAuthenticateUser, getHospitalById);
+
+// PATCH /api/hospitals/:id -> Update hospital details (Staff or Admin)
+hospitalRoutes.patch('/:id', authenticateUser, requireRole('hospital_staff', 'admin'), updateHospital);
+
+// PATCH /api/hospitals/:id/verify -> Verify hospital (Admin only)
 hospitalRoutes.patch('/:id/verify', authenticateUser, requireRole('admin'), async (req, res) => {
   try {
     validateId(req.params.id);

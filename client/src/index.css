@@ -1,6 +1,32 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
+@theme {
+  --color-canvas: #090D16;
+  --color-panel: #111827;
+  --color-divider: #1F2937;
+  --color-subtle-border: #374151;
+  --color-critical: #EF4444;
+  --color-primary-cta: #DC2626;
+  --color-muted-emergency: #991B1B;
+  --color-dispatch: #2563EB;
+  --color-interactive: #3B82F6;
+  --color-success: #10B981;
+  --color-warning: #F59E0B;
+  --color-heading: #FFFFFF;
+  --color-muted-text: #9CA3AF;
+  --color-de-emphasized: #6B7280;
+  --color-route: #22D3EE;
+  --color-raised: #182233;
+}
+
+:root {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  color-scheme: dark;
+  background-color: #090D16;
+  color: #F3F4F6;
+}
+
 /* Fix for Leaflet tile borders rendering cleanly */
 .leaflet-container {
   width: 100%;

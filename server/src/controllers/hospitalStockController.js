@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '../config/supabaseAdmin.js';
+import { emitStockUpdated } from '../services/socketService.js';
 
 export const STANDARD_BLOOD_TYPES = Object.freeze([
   'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'
@@ -185,6 +186,7 @@ export async function updateHospitalStock(req, res) {
         .select();
 
       if (error) throw error;
+      emitStockUpdated(hospitalId, { updates: data });
       return res.status(200).json(data);
     } else {
       const type = normalizeBloodType(body.bloodType);
@@ -202,6 +204,7 @@ export async function updateHospitalStock(req, res) {
         .single();
 
       if (error) throw error;
+      emitStockUpdated(hospitalId, { bloodType: type, unitsAvailable: body.unitsAvailable });
       return res.status(200).json(data);
     }
   } catch (error) {
@@ -282,6 +285,8 @@ export async function reserveHospitalStock(req, res) {
     const remainingStock = reservation.remaining_units !== undefined
       ? reservation.remaining_units
       : reservation.remainingStock;
+
+    emitStockUpdated(hospitalId, { bloodType: normalizedType, unitsAvailable: remainingStock });
 
     return res.status(200).json({
       success: true,

@@ -95,3 +95,43 @@ Run `npm test --prefix server`. These local tests cover compatibility, route
 loading, authentication and validation. Database migration, spatial results,
 transaction rollback, concurrent acceptance and live gateway delivery require
 integration testing against a configured Supabase project before deployment.
+
+## Real-Time Socket.io & Extended API Lifecycle
+
+Apply `server/migrations/006_alert_lifecycle_and_confirmation.sql` and
+`server/migrations/007_profiles_and_staff_management.sql` in your Supabase SQL editor.
+
+### Real-Time Socket.io Events
+Clients connect via Socket.io to the server. Rooms available:
+- `hospital:<hospitalId>` (joins via `socket.emit('join:hospital', hospitalId)`)
+- `alert:<alertId>` (joins via `socket.emit('join:alert', alertId)`)
+- `donor:<donorId>` (joins via `socket.emit('join:donor', donorId)`)
+
+Broadcasted events:
+- `alert:created` — Emitted when a new emergency alert is dispatched.
+- `alert:accepted` — Emitted when a donor accepts an alert with ETA.
+- `alert:cancelled` — Emitted when an alert is cancelled.
+- `alert:fulfilled` — Emitted when an alert has all requested units fulfilled.
+- `stock:updated` — Emitted when hospital inventory is updated or reserved.
+- `donation:confirmed` — Emitted upon clinical verification at the hospital.
+- `donor:no_show` — Emitted when an accepted donor fails to show up.
+
+### New API Endpoints
+- **Hospitals:**
+  - `GET /api/hospitals`: Public list with optional spatial query (`?lat=&lng=&radius=&verified=true`).
+  - `GET /api/hospitals/:id`: Hospital profile with current blood stock breakdown.
+  - `PATCH /api/hospitals/:id`: Update hospital name/coordinates (assigned staff or admin).
+- **Alert Lifecycle:**
+  - `GET /api/alerts`: List alerts with filtering (`?hospitalId=&status=&urgency=&active=true`).
+  - `GET /api/alerts/:alertId`: View full alert details including donor responses and ETAs.
+  - `PATCH /api/alerts/:alertId/cancel`: Cancel an active alert and cancel pending outbox SMS.
+- **Clinical Confirmation:**
+  - `POST /api/alerts/:alertId/confirm-donation`: Hospital staff verifies physical donation (`{ donorId, unitsDonated }`), applying 90-day cooldown and incrementing inventory.
+  - `POST /api/alerts/:alertId/no-show`: Mark donor no-show (`{ donorId, reason }`), restoring availability and reopening alert if needed.
+- **Profiles & Admin:**
+  - `GET /api/profiles/me`: View authenticated user profile with donor or staff assignment.
+  - `PATCH /api/profiles/me`: Update name or E.164 phone number.
+  - `GET /api/admin/staff`: List hospital staff members (admin only).
+  - `POST /api/admin/staff`: Assign user as staff to a hospital (admin only).
+  - `DELETE /api/admin/staff/:userId`: Remove hospital staff assignment (admin only).
+
