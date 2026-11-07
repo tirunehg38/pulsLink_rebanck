@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { supabaseAdmin as db } from '../config/supabaseClient.js';
 import { authenticateUser, requireRole } from '../middleware/auth.js';
+import { getHospitalOperations } from '../controllers/hospitalOperationsController.js';
 import { badRequest, validateId, locationPoint, queryResult, routeFailure } from './routeHelpers.js';
 import {
   getHospitalStock,
@@ -14,6 +15,7 @@ import {
 } from '../controllers/hospitalController.js';
 
 export const hospitalRoutes = Router();
+hospitalRoutes.get('/:id/operations', authenticateUser, requireRole('hospital_staff', 'admin'), getHospitalOperations);
 
 /**
  * Optional authentication helper:

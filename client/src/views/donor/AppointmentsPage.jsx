@@ -1,0 +1,23 @@
+import React, { useState } from 'react';
+import { CalendarDays, Plus, X } from 'lucide-react';
+import { api } from '../../lib/api.js';
+import { useDonorPortal } from './portalContext.js';
+export default function AppointmentsPage() {
+  const { records, hospitals, busy, mutate, now, notice } = useDonorPortal();
+  const [filter, setFilter] = useState('upcoming');
+  const [editing, setEditing] = useState(null);
+  const [hospitalId, setHospitalId] = useState('');
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [cancelId, setCancelId] = useState(null);
+  const items = (records?.appointments || []).filter(item => filter === 'cancelled' ? item.status === 'cancelled' : filter === 'upcoming' ? item.status === 'booked' && Date.parse(item.scheduled_at) > now : item.status !== 'cancelled' && (item.status === 'completed' || Date.parse(item.scheduled_at) <= now));
+  function open(item = {}) { setEditing(item); setHospitalId(item.hospital_id || ''); const date = item.scheduled_at ? new Date(item.scheduled_at) : null; setScheduledAt(date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16) : ''); }
+  async function save(event) {
+    event.preventDefault();
+    const body = { hospitalId, scheduledAt: new Date(scheduledAt).toISOString() };
+    if (await mutate(() => editing.id ? api.patch(`/api/donors/me/appointments/${editing.id}`, body) : api.post('/api/donors/me/appointments', body), 'Appointment saved. Your visit is booked; final eligibility is assessed by hospital staff.')) setEditing(null);
+  }
+  return <><div className="portal-page-title"><h1>My Appointments</h1><p>Manage your donation visits.</p></div><button className="donor-primary" disabled={!records} onClick={() => open()}><Plus size={18} />Book New Appointment</button><div className="portal-tabs">{['upcoming','past','cancelled'].map(key => <button className={filter === key ? 'active' : ''} key={key} onClick={() => setFilter(key)}>{key}</button>)}</div><div className="portal-appointments">{items.map(item => <article className="portal-appointment" key={item.id}><CalendarDays size={34} /><div><h2>{new Date(item.scheduled_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</h2><p>{item.hospitals?.name || 'Hospital'}</p><span className="donor-health-badge">{Date.parse(item.scheduled_at) <= now && item.status === 'booked' ? 'Past visit' : item.status}</span>{filter === 'upcoming' && <div className="donor-alert-actions"><button className="donor-secondary" onClick={() => open(item)}>Reschedule</button><button className="donor-secondary" onClick={() => setCancelId(item.id)}>Cancel</button></div>}</div></article>)}{items.length === 0 && <p className="portal-empty">{records ? `No ${filter} appointments.` : 'Appointments are unavailable.'}</p>}</div><p className="portal-tip">Please arrive 15 minutes early. Times are shown in your device’s local timezone.</p>
+    {editing && <div className="portal-modal-backdrop"><section role="dialog" aria-modal="true" aria-labelledby="appointment-title" className="portal-modal"><button className="portal-close" aria-label="Close booking" onClick={() => setEditing(null)}><X /></button><h2 id="appointment-title">{editing.id ? 'Reschedule appointment' : 'Book an appointment'}</h2><form className="portal-form" onSubmit={save}>{notice && <p role="status">{notice}</p>}<label>Hospital<select required value={hospitalId} onChange={event => setHospitalId(event.target.value)}><option value="">Choose a verified hospital</option>{hospitals.filter(hospital => hospital.verified).map(hospital => <option value={hospital.id} key={hospital.id}>{hospital.name}</option>)}</select></label><label>Visit date & time<input type="datetime-local" required value={scheduledAt} onChange={event => setScheduledAt(event.target.value)} /></label><p>Choose a date after your recovery window. One upcoming appointment is allowed at a time.</p><button className="donor-primary" disabled={busy}>Save appointment</button></form></section></div>}
+    {cancelId && <div className="portal-modal-backdrop"><section className="portal-modal" role="dialog" aria-modal="true" aria-labelledby="cancel-title"><h2 id="cancel-title">Cancel this appointment?</h2><p>You can book another visit later.</p>{notice && <p role="status">{notice}</p>}<div className="donor-alert-actions"><button className="donor-secondary" onClick={() => setCancelId(null)}>Keep appointment</button><button className="donor-primary" disabled={busy} onClick={async () => { if (await mutate(() => api.delete(`/api/donors/me/appointments/${cancelId}`), 'Appointment cancelled.')) setCancelId(null); }}>Confirm cancellation</button></div></section></div>}
+  </>;
+}

@@ -5,6 +5,7 @@
   "main": "src/index.js",
   "scripts": {
     "test": "node --test",
+    "bootstrap:admin": "node src/scripts/bootstrapAdmin.js",
     "dev": "nodemon src/index.js",
     "start": "node src/index.js"
   },

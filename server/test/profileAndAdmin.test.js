@@ -36,6 +36,9 @@ test('Profile & Staff Administration API Suite', async (t) => {
       delete() {
         return this;
       },
+      insert() {
+        return Promise.resolve({ data: null, error: null });
+      },
       upsert() {
         return Promise.resolve({ data: null, error: null });
       },

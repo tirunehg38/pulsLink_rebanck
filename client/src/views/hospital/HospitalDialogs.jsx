@@ -1,0 +1,36 @@
+import React, { useState } from 'react';
+import { X } from 'lucide-react';
+import { api } from '../../lib/api.js';
+import { bloodTypes } from './useHospitalOperations.js';
+export default function HospitalDialogs({ dialog, onClose, hospitalId, hospitalName, busy, mutate, notice }) {
+  const [bloodType, setBloodType] = useState(dialog.bloodType || 'O-');
+  const [units, setUnits] = useState(1);
+  const [urgency, setUrgency] = useState('critical');
+  const [notes, setNotes] = useState('');
+  const [reason, setReason] = useState('');
+  const [reviewed, setReviewed] = useState(false);
+  const response = dialog.response;
+  const name = response?.donors?.profiles?.full_name || 'Donor';
+  async function submit(event) {
+    event.preventDefault();
+    let action, message;
+    if (dialog.kind === 'create') {
+      action = () => api.post('/api/alerts', { hospitalId, bloodType, unitsNeeded: units, urgency, notes });
+      message = 'Emergency dispatch processed. See the dispatch list for its current status.';
+    } else if (dialog.kind === 'verify') {
+      action = () => api.post(`/api/alerts/${response.alert_id}/confirm-donation`, { donorId: response.donor_id, unitsDonated: units });
+      message = 'Donation confirmed and credited to inventory.';
+    } else if (dialog.kind === 'no-show') {
+      action = () => api.post(`/api/alerts/${response.alert_id}/no-show`, { donorId: response.donor_id });
+      message = 'Donor marked as no-show. The dispatch has been reopened.';
+    } else {
+      action = () => api.patch(`/api/alerts/${dialog.alert.id}/cancel`, { reason: reason || 'Cancelled by hospital staff.' });
+      message = 'Dispatch cancelled.';
+    }
+    if (await mutate(action, message)) onClose();
+  }
+  const title = { create: 'Create Emergency Dispatch', verify: 'Verify Donation', 'no-show': 'Confirm Donor No-show', cancel: 'Cancel Dispatch' }[dialog.kind];
+  return <div className="portal-modal-backdrop"><section className="portal-modal hospital-dialog" role="dialog" aria-modal="true" aria-labelledby="hospital-dialog-title"><button className="portal-close" disabled={busy} onClick={onClose} aria-label="Close dialog"><X /></button><h2 id="hospital-dialog-title">{title}</h2><p>{hospitalName}</p><form className="portal-form" onSubmit={submit}>{notice && <div className="donor-notice" role="status">{notice}</div>}
+    {dialog.kind === 'create' ? <><label>Blood type<select autoFocus value={bloodType} onChange={event => setBloodType(event.target.value)}>{bloodTypes.map(type => <option key={type}>{type}</option>)}</select></label><label>Units required<input type="number" min="1" max="1000" required value={units} onChange={event => setUnits(Number(event.target.value))} /></label><label>Urgency<select value={urgency} onChange={event => setUrgency(event.target.value)}>{['critical','high','medium','low'].map(level => <option key={level}>{level}</option>)}</select></label><label>Clinical notes<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Department and clinical requirements" /></label></> : dialog.kind === 'cancel' ? <><p>This will stop matching and queued dispatch messages.</p><label>Cancellation reason<textarea maxLength={2000} value={reason} onChange={event => setReason(event.target.value)} /></label></> : <><div className="hospital-verification-details"><strong>{name}</strong><span>Blood type: {response.donors?.blood_type}</span><span>Request: {response.alert_id}</span></div>{dialog.kind === 'verify' ? <><label>Confirmed units donated<input type="number" min="1" max="10" required value={units} onChange={event => setUnits(Number(event.target.value))} /></label><label className="hospital-confirm-check"><input type="checkbox" checked={reviewed} onChange={event => setReviewed(event.target.checked)} required />I verified this donor’s identity and completed donation against the hospital record.</label></> : <p>Only mark this donor as a no-show after confirming that they did not attend.</p>}</>}
+    <div className="portal-form-actions"><button type="button" className="donor-secondary" disabled={busy} onClick={onClose}>Back</button><button className="donor-primary" disabled={busy}>{busy ? 'Saving…' : dialog.kind === 'create' ? 'Dispatch Emergency Call' : 'Confirm'}</button></div></form></section></div>;
+}

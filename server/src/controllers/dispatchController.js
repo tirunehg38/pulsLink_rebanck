@@ -365,6 +365,11 @@ export async function getAlertById(req, res) {
 
     if (!alert) return res.status(404).json({ error: 'Alert not found.' });
 
+    // Enforce hospital ownership for staff
+    if (req.user?.role === 'hospital_staff' && req.user.hospitalId && alert.hospital_id !== req.user.hospitalId) {
+      return res.status(403).json({ error: 'Forbidden: You can only view alerts for your assigned hospital.' });
+    }
+
     // Fetch responses for this alert
     const { data: responses } = await db.from('donor_responses')
       .select(`
@@ -385,9 +390,21 @@ export async function getAlertById(req, res) {
       `)
       .eq('alert_id', alertId);
 
+    // Sanitize responses if caller is donor (protect other donors' PII)
+    let sanitizedResponses = responses || [];
+    if (req.user?.role === 'donor') {
+      sanitizedResponses = (responses || []).map(r => ({
+        id: r.id,
+        response: r.response,
+        etaMinutes: r.eta_minutes,
+        responseSource: r.response_source,
+        createdAt: r.created_at
+      }));
+    }
+
     return res.status(200).json({
       ...alert,
-      responses: responses || []
+      responses: sanitizedResponses
     });
   } catch (error) {
     return failure(res, error);

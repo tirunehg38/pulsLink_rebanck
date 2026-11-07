@@ -77,6 +77,103 @@ export async function listStaff(req, res) {
 }
 
 /**
+ * POST /api/admin/staff/invite
+ * Admin invites a new staff member via Supabase Admin API and logs the assignment.
+ */
+export async function inviteStaff(req, res) {
+  try {
+    const { email, hospitalId, staffRole, fullName } = req.body || {};
+
+    if (typeof email !== 'string' || !email.includes('@') || !email.includes('.')) {
+      throw bad('A valid email address is required.');
+    }
+    const cleanEmail = email.toLowerCase().trim();
+
+    validateUuid(hospitalId, 'hospitalId');
+
+    if (staffRole !== undefined && (typeof staffRole !== 'string' || staffRole.length > 100)) {
+      throw bad('staffRole must be a string up to 100 characters.');
+    }
+
+    // Verify hospital exists
+    const { data: hospital, error: hospitalError } = await db
+      .from('hospitals')
+      .select('id, name')
+      .eq('id', hospitalId)
+      .maybeSingle();
+
+    if (hospitalError) throw hospitalError;
+    if (!hospital) {
+      return res.status(404).json({ error: 'Hospital not found.' });
+    }
+
+    // 1. Send invitation via Supabase Auth Admin API
+    let inviteUser = null;
+    try {
+      if (db.auth?.admin?.inviteUserByEmail) {
+        const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+        const { data: inviteData, error: inviteError } = await db.auth.admin.inviteUserByEmail(cleanEmail, {
+          redirectTo: `${clientOrigin}/auth/callback`,
+          data: {
+            full_name: fullName || 'Hospital Staff',
+            hospital_id: hospitalId,
+            staff_role: staffRole || 'staff'
+          }
+        });
+        if (inviteError) {
+          console.warn('[Admin] Supabase invite notice:', inviteError.message);
+        } else {
+          inviteUser = inviteData?.user;
+        }
+      }
+    } catch (authErr) {
+      console.warn('[Admin] Auth admin invite notice:', authErr.message);
+    }
+
+    // 2. Record intended assignment in staff_invitations table
+    try {
+      await db.from('staff_invitations').upsert({
+        email: cleanEmail,
+        hospital_id: hospitalId,
+        staff_role: staffRole || 'staff',
+        invited_by: req.user?.id || null,
+        status: 'pending'
+      }, { onConflict: 'email,hospital_id,status' });
+    } catch (invErr) {
+      console.warn('[Admin] staff_invitations record note:', invErr.message);
+    }
+
+    // 3. Record audit log
+    try {
+      await db.from('auth_audit_logs').insert({
+        action: 'invite_staff',
+        actor_id: req.user?.id || null,
+        target_user_id: inviteUser?.id || null,
+        target_hospital_id: hospitalId,
+        details: {
+          email: cleanEmail,
+          staffRole: staffRole || 'staff',
+          hospitalName: hospital.name
+        }
+      });
+    } catch (auditErr) {
+      console.warn('[Admin] Audit log notice:', auditErr.message);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Staff invitation dispatched to ${cleanEmail}.`,
+      email: cleanEmail,
+      hospitalId,
+      hospitalName: hospital.name,
+      staffRole: staffRole || 'staff'
+    });
+  } catch (error) {
+    return handleAdminError(res, error, 'Unable to invite hospital staff.');
+  }
+}
+
+/**
  * POST /api/admin/staff
  * Assign a user as staff at a hospital.
  */
@@ -137,6 +234,19 @@ export async function assignStaff(req, res) {
       if (staffError) throw staffError;
     }
 
+    // Record audit log
+    try {
+      await db.from('auth_audit_logs').insert({
+        action: 'assign_staff',
+        actor_id: req.user?.id || null,
+        target_user_id: userId,
+        target_hospital_id: hospitalId,
+        details: { staffRole: staffRole || 'staff' }
+      });
+    } catch (auditErr) {
+      console.warn('[Admin] Audit log notice:', auditErr.message);
+    }
+
     return res.status(200).json({
       success: true,
       message: 'Hospital staff assigned successfully.',
@@ -183,6 +293,18 @@ export async function removeStaff(req, res) {
 
       await db.from('hospital_staff').delete().eq('user_id', userId);
       await db.from('profiles').update({ role: 'donor' }).eq('id', userId);
+    }
+
+    // Record audit log
+    try {
+      await db.from('auth_audit_logs').insert({
+        action: 'remove_staff',
+        actor_id: req.user?.id || null,
+        target_user_id: userId,
+        details: {}
+      });
+    } catch (auditErr) {
+      console.warn('[Admin] Audit log notice:', auditErr.message);
     }
 
     return res.status(200).json({

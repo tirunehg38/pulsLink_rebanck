@@ -1,77 +1,143 @@
 /**
  * PulseLink Socket.io Telemetry Context
- * Synchronizes room subscriptions and event broadcasts across the frontend.
+ * Synchronizes room subscriptions and event broadcasts with role-based authorization.
  */
 
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { getSocket } from '../lib/socket.js';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import { getSocket, disconnectSocket } from '../lib/socket.js';
 import { useAuth } from './AuthContext.jsx';
+import { supabase } from '../lib/supabase.js';
 
 const SocketContext = createContext(null);
 
 export function SocketProvider({ children }) {
-  const { hospitalId, profile, isDonor } = useAuth();
+  const { user, hospitalId, profile, isDonor, isStaff, isAdmin } = useAuth();
+  const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
-  const socket = getSocket();
+  const [socketError, setSocketError] = useState(null);
+  const socketRef = useRef(null);
 
   useEffect(() => {
-    function onConnect() {
-      setIsConnected(true);
-    }
-    function onDisconnect() {
-      setIsConnected(false);
+    let active = true;
+
+    async function setupSocket() {
+      if (!user) {
+        disconnectSocket();
+        socketRef.current = null;
+        if (active) {
+          setSocket(null);
+          setIsConnected(false);
+        }
+        return;
+      }
+
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token || null;
+        const currentSocket = getSocket(token);
+        socketRef.current = currentSocket;
+        if (active) {
+          setSocket(currentSocket);
+        }
+
+        function onConnect() {
+          if (active) {
+            setIsConnected(true);
+            setSocketError(null);
+          }
+        }
+
+        function onDisconnect() {
+          if (active) {
+            setIsConnected(false);
+          }
+        }
+
+        function onConnectError(err) {
+          if (active) {
+            console.warn('[SocketContext] Connection error:', err.message);
+            setSocketError(err.message);
+            setIsConnected(false);
+          }
+        }
+
+        function onSubscriptionDenied(data) {
+          console.warn('[SocketContext] Subscription denied:', data);
+        }
+
+        currentSocket.on('connect', onConnect);
+        currentSocket.on('disconnect', onDisconnect);
+        currentSocket.on('connect_error', onConnectError);
+        currentSocket.on('subscription:denied', onSubscriptionDenied);
+
+        if (currentSocket.connected && active) {
+          setIsConnected(true);
+        }
+
+        return () => {
+          currentSocket.off('connect', onConnect);
+          currentSocket.off('disconnect', onDisconnect);
+          currentSocket.off('connect_error', onConnectError);
+          currentSocket.off('subscription:denied', onSubscriptionDenied);
+        };
+      } catch (err) {
+        if (active) setSocketError(err.message);
+      }
     }
 
-    socket.on('connect', onConnect);
-    socket.on('disconnect', onDisconnect);
-
-    if (socket.connected) {
-      setIsConnected(true);
-    }
+    const cleanupPromise = setupSocket();
 
     return () => {
-      socket.off('connect', onConnect);
-      socket.off('disconnect', onDisconnect);
+      active = false;
+      cleanupPromise.then(cleanup => cleanup && cleanup());
     };
-  }, [socket]);
+  }, [user]);
 
-  // Join hospital room when authenticated as hospital staff
+  // Join authorized hospital room for staff
   useEffect(() => {
-    if (isConnected && hospitalId) {
+    const socket = socketRef.current;
+    if (isConnected && socket && hospitalId && (isStaff || isAdmin)) {
       socket.emit('join:hospital', hospitalId);
       return () => {
         socket.emit('leave:hospital', hospitalId);
       };
     }
-  }, [isConnected, hospitalId, socket]);
+  }, [isConnected, hospitalId, isStaff, isAdmin]);
 
-  // Join donor room when authenticated as donor
+  // Join authorized donor room for donors
   useEffect(() => {
+    const socket = socketRef.current;
     const donorId = profile?.donor?.id;
-    if (isConnected && isDonor && donorId) {
+    if (isConnected && socket && isDonor && donorId) {
       socket.emit('join:donor', donorId);
       return () => {
         socket.emit('leave:donor', donorId);
       };
     }
-  }, [isConnected, isDonor, profile?.donor?.id, socket]);
+  }, [isConnected, isDonor, profile?.donor?.id]);
 
   const joinAlert = useCallback((alertId) => {
-    if (alertId) socket.emit('join:alert', alertId);
-  }, [socket]);
+    if (alertId && socketRef.current) {
+      socketRef.current.emit('join:alert', alertId);
+    }
+  }, []);
 
   const leaveAlert = useCallback((alertId) => {
-    if (alertId) socket.emit('leave:alert', alertId);
-  }, [socket]);
+    if (alertId && socketRef.current) {
+      socketRef.current.emit('leave:alert', alertId);
+    }
+  }, []);
 
   const subscribe = useCallback((event, callback) => {
-    socket.on(event, callback);
-    return () => socket.off(event, callback);
-  }, [socket]);
+    if (!socketRef.current) return () => {};
+    socketRef.current.on(event, callback);
+    return () => socketRef.current?.off(event, callback);
+  }, []);
 
   const value = {
     socket,
     isConnected,
+    socketError,
     joinAlert,
     leaveAlert,
     subscribe

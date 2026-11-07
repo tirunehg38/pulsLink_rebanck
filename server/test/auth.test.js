@@ -82,6 +82,17 @@ test('HTTP routes enforce roles and bind writes to authenticated identities', as
     assert.equal(calls.some(c => c.table === 'hospital_stock'), false);
     res = await request('/api/hospitals', 'POST', {}); assert.equal(res.status, 403);
     res = await request(`/api/hospitals/${hid}/verify`, 'PATCH', {}); assert.equal(res.status, 403);
+    for (const [path, method, body] of [
+      ['/api/admin/staff', 'GET', undefined],
+      ['/api/admin/staff', 'POST', { userId: other, hospitalId: hid }],
+      ['/api/admin/staff/invite', 'POST', { email: 'staff@example.com', hospitalId: hid }],
+      [`/api/admin/staff/${other}`, 'DELETE', undefined]
+    ]) {
+      calls = [];
+      res = await request(path, method, body);
+      assert.equal(res.status, 403, `Hospital staff must not access ${method} ${path}`);
+      assert.equal(calls.some(call => call.insert || call.update || call.upsert || call.rpc), false);
+    }
     reset(); role = 'admin';
     res = await request(`/api/hospitals/${other}/stock`, 'PUT', { bloodType: 'O+', unitsAvailable: 3 }); assert.equal(res.status, 200);
     reset(); role = 'donor';

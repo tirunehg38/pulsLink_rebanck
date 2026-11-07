@@ -135,3 +135,93 @@ Broadcasted events:
   - `POST /api/admin/staff`: Assign user as staff to a hospital (admin only).
   - `DELETE /api/admin/staff/:userId`: Remove hospital staff assignment (admin only).
 
+
+## Authentication, Safe Profile Provisioning & RBAC Architecture
+
+Apply `server/migrations/008_auth_provisioning.sql` in your Supabase SQL editor. This additive migration:
+- Reconciles existing seed profiles with `auth.users` before enforcing the foreign key constraint.
+- Drops the `NOT NULL` restriction on `profiles.phone_number` to allow signup before donor onboarding.
+- Creates `public.staff_invitations` and `public.auth_audit_logs` with strict Row-Level Security.
+- Installs the scoped `SECURITY DEFINER` trigger `handle_new_user()` on `auth.users` insert, creating a `public.profiles` entry with `role = 'donor'` while rejecting any client-supplied role metadata.
+
+### Supabase Environment Configuration
+Configure separate development and production projects in Supabase:
+- **Authentication:** Enable Email/Password authentication.
+- **Email Confirmation:** Enforce "Confirm email" for user registration.
+- **Site URL & Redirects:**
+  - Site URL: Production URL or `http://localhost:5173`
+  - Allowed Redirect URLs:
+    - `http://localhost:5173/auth/callback`
+    - `http://localhost:5173/reset-password`
+    - `https://<production-domain>/auth/callback`
+    - `https://<production-domain>/reset-password`
+- **Custom SMTP:** Configure custom SMTP provider (e.g., SendGrid, Resend, Amazon SES) for production confirmation, invitation, and recovery emails.
+- **Port Alignment:** The client and server both default to port `5000` (`VITE_SERVER_URL=http://localhost:5000`, `PORT=5000`).
+
+### Administrator Bootstrap
+Bootstrap the initial administrator using the trusted server script:
+```bash
+cd server
+npm run bootstrap:admin <admin-email> [password] [fullName]
+# Example:
+npm run bootstrap:admin admin@pulselink.org SecurePass2026! "PulseLink Lead Admin"
+```
+This script checks existing auth users, creates the account if needed, elevates the profile to `admin`, and writes an entry to `auth_audit_logs`.
+
+### Protected Navigation & Role Access
+| Role | Default Route | Permitted Scope |
+|---|---|---|
+| Donor | `/donor` | View personal cooldown window, donation log, update location/availability, and accept incoming emergency alerts. Redirects to `/onboarding/donor` if blood type is unconfigured. |
+| Hospital Staff | `/hospital` | Assigned hospital command dashboard, 8-group blood matrix, emergency dispatches, and clinical arrival verification. If unassigned, redirected to `/access-denied`. |
+| Admin | `/admin` | Hospital directory management, staff assignments, administrative staff invitations (`POST /api/admin/staff/invite`), and cross-facility command telemetry. |
+
+### Staff Invitations Flow
+1. Admin enters clinician email, full name, assigned hospital, and role in `/admin` or sends `POST /api/admin/staff/invite`.
+2. Supabase Admin API dispatches an invitation email; the server stores the pending assignment in `staff_invitations` and records an audit log.
+3. The invitee clicks the invitation link, sets their password on `/reset-password`, and signs in.
+4. On `/api/profiles/me`, the server detects the pending invitation, applies the atomic hospital assignment via `assign_hospital_staff`, marks the invitation as accepted, and updates `auth_audit_logs`.
+
+### Real-Time Socket.IO Authorization
+WebSocket connections authenticate via Supabase Auth JWT token (`auth: { token }` or Bearer header):
+- Hospital staff can only subscribe to their own facility room (`hospital:<assignedHospitalId>`). Unauthorized joins are rejected with `subscription:denied`.
+- Donors can only subscribe to their own private room (`donor:<ownDonorId>`).
+- Sensitive event broadcasts (e.g. `donor:no_show`, `stock:updated`, `donation:confirmed`) are scoped strictly to authorized facility, alert, and admin rooms.
+
+### Donor portal pages
+
+Apply `server/migrations/009_donor_portal.sql` after migrations 001–008 in the
+Supabase SQL editor, then restart the API. This migration adds donor-owned
+appointments, screening submissions, preferences, and account deletion requests.
+It also adds an atomic booking RPC and enforces location and SMS opt-outs. The
+migration is additive; do not rerun the destructive baseline migration on an
+existing database.
+
+The donor portal uses a shared layout with these React Router URLs:
+
+| Page | URL |
+| --- | --- |
+| Overview | `/donor` |
+| Emergency Alerts | `/donor/emergency` |
+| Appointments | `/donor/appointments` |
+| Find Hospitals | `/donor/hospitals` |
+| Donation History | `/donor/history` |
+| Health Screening | `/donor/health` |
+| My Profile | `/donor/profile` |
+| Settings | `/donor/settings` |
+
+All pages use authenticated API records, without sample donor records. Emergency
+requests are limited to dispatch matches for the current donor. Donation totals
+and downloadable text certificates come only from hospital-confirmed responses.
+Bookings record a donor's intended visit to a verified hospital; one upcoming
+booking per donor is allowed, and a booking cannot precede their recovery date.
+There is no hospital capacity or operating-hours calendar yet.
+
+Screening answers are saved as pending staff review and never automatically
+clear a donor. SMS opt-outs suppress queued and newly queued messages. Email
+preferences are stored for a future email delivery integration. Account deletion
+requests are stored for administrative review; they do not delete accounts
+automatically. Location opt-out clears stored matching coordinates. Password
+reset uses Supabase Auth and its configured redirect allowlist.
+
+For production hosting, serve the client entry point for `/donor/*` paths so
+page refreshes and direct links resolve through React Router.

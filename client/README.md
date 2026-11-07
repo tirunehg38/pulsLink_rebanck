@@ -216,3 +216,214 @@ System Architecture Overview
   ### Ready to Begin?
 
   We can begin with Step 1 & Step 2: building the core API and Socket.io clients, global Auth & Socket contexts, and the foundational layout/navbar.
+
+
+
+
+
+
+
+
+
+
+google map integration 
+
+
+Here is a complete explanation of how Real Google Maps and a Production-Grade Notification Center work and how to integrate them into PulseLink.
+  ──────
+  ## 1. How Real Google Maps Integrates (Replacing or Enhancing Leaflet)
+
+  In a production application, Google Maps provides high-precision road networks, live traffic layers, and real driving route calculations (via the
+  Google Directions API).
+  │ Diagram exceeds terminal width (219 > 153 cols)
+  │ Displayed as code block. Widen terminal to view inline.
+
+    flowchart LR
+        APIKey[VITE_GOOGLE_MAPS_API_KEY] --> Loader[Google Maps JS Loader / API Provider]
+        Loader --> MapView[Google Map Canvas with Dark Mode JSON Style]
+        MapView --> AdvMarkers[AdvancedMarkerElement: Hospital Pulse & Cyan Car]
+        MapView --> Directions[DirectionsService: Real Bahir Dar Road Routing]
+        Directions --> Polyline[Cyan Neon Polyline with Live Traffic]
+  ### Step 1: Install Modern Google Maps SDK
+
+  Google now officially maintains @vis.gl/react-google-maps (built specifically for modern React 18/19):
+
+    npm install @vis.gl/react-google-maps --prefix client
+
+  ### Step 2: Dark Mode Theme Styling (Matching PulseLink Canvas #090D16)
+  Google Maps supports custom styling JSON to turn the default beige/green map into our dark nautical theme:
+
+    // client/src/components/map/googleMapDarkTheme.js
+    export const DARK_MAP_STYLE = [
+      { elementType: "geometry", stylers: [{ color: "#090D16" }] },
+      { elementType: "labels.text.stroke", stylers: [{ color: "#090D16" }] },
+      { elementType: "labels.text.fill", stylers: [{ color: "#9CA3AF" }] },
+      {
+        featureType: "water",
+        elementType: "geometry",
+        stylers: [{ color: "#06101E" }] // Lake Tana
+      },
+      {
+        featureType: "road",
+        elementType: "geometry",
+        stylers: [{ color: "#182233" }]
+      },
+      {
+        featureType: "road",
+        elementType: "geometry.stroke",
+        stylers: [{ color: "#1F2937" }]
+      },
+      {
+        featureType: "road.highway",
+        elementType: "geometry",
+        stylers: [{ color: "#1E293B" }]
+      }
+    ];
+  ### Step 3: Real Driving Route & Directions Engine
+  Instead of drawing approximate straight waypoints, Google's DirectionsService computes the actual Bahir Dar road path and driving duration:
+    // Computes real driving directions from Felege Hiwot to Donor PL-0248
+    const directionsService = new google.maps.DirectionsService();
+
+    directionsService.route(
+      {
+        origin: { lat: 11.5942, lng: 37.3914 }, // Felege Hiwot Hospital
+        destination: { lat: 11.5720, lng: 37.4100 }, // Donor PL-0248
+        travelMode: google.maps.TravelMode.DRIVING,
+        drivingOptions: {
+          departureTime: new Date(),
+          trafficModel: 'bestguess'
+        }
+      },
+      (result, status) => {
+        if (status === google.maps.DirectionsStatus.OK) {
+          setDirections(result);
+          setRealEta(result.routes[0].legs[0].duration.text); // e.g. "9 mins"
+          setRealDistance(result.routes[0].legs[0].distance.text); // e.g. "3.8 km"
+        }
+      }
+    );
+
+  ### Step 4: Custom Animated HTML/DOM Markers (AdvancedMarkerElement)
+
+  Google Maps now allows rendering custom React DOM elements directly as map markers:
+
+    import { AdvancedMarker } from '@vis.gl/react-google-maps';
+    
+    {/* Felege Hiwot Radar Pulse */}
+    <AdvancedMarker position={{ lat: 11.5942, lng: 37.3914 }}>
+      <div className="relative flex items-center justify-center">
+        <div className="absolute w-12 h-12 rounded-full bg-red-600/30 animate-ping" />
+        <div className="w-8 h-8 rounded-full bg-[#DC2626] flex items-center justify-center text-white shadow-lg">
+          +
+        </div>
+      </div>
+    </AdvancedMarker>
+  ──────
+  ## 2. How the Top Notification System Works in a Real Site
+  In a real production system, notifications are not static red dots or simple toasts. They are a persistent, real-time event pipeline:
+        ┌────────────────┐        ┌──────────────────────────────────┐    ┌───────────────────┐┌────────────────┐┌─────────────────┐
+        │ Express Server │        │ PostgreSQL (notifications table) │    │ Socket.io Gateway ││ Browser Client ││ Web Audio Chime │
+        └────────────────┘        └──────────────────────────────────┘    └───────────────────┘└────────────────┘└─────────────────┘
+                 │                                  │                               │                   │                 │
+                 │1. Store notification (user_id, ho►pital_id, title, unread=true)  │                   │                 │
+                 │                                  │                               │                   │                 │
+                 │───2. io.to('hospital:2222').emit('notification:new', payload)────►                   │                 │
+                 │                                  │                               │                   │                 │
+                 │                                  │                               │3. Telemetry event ►eceived          │
+                 │                                  │                               │                   │                 │
+                 │                                  │                               │                   │ 4. Increments bell badge cou
+                 │                                  │                               │                   │◄─┘              │
+                 │                                  │                               │                   │                 │
+                 │                                  │                               │                   │5. Plays priority►chime
+                 │                                  │                               │                   │                 │
+                 │                                  │                               │                   │ 6. Triggers Web Notification
+                 │                                  │                               │                   │◄─┘              │
+                 │                                  │                               │                   │                 │
+                 │                                  │                               │                   │ 7. Opens Notification Tray w
+                 │                                  │                               │                   │◄─┘              │
+                 │                                  │                               │                   │                 │
+                 ◄────────────────────────8. PATCH /api/notifications/:id/read──────────────────────────│                 │
+                 │                                  │                               │                   │                 │
+  ### 1. Database Schema (notifications table)
+    create table public.notifications (
+      id uuid primary key default gen_random_uuid(),
+      user_id uuid references public.profiles(id),
+      hospital_id uuid references public.hospitals(id),
+      type text check (type in ('emergency_alert', 'donor_accepted', 'stock_critical', 'donation_verified')),
+      title text not null,
+      message text not null,
+      link text,                -- e.g., '/alerts/DSP-1024'
+      read boolean default false,
+      created_at timestamptz default now()
+    );
+
+    create index idx_notifications_unread on public.notifications(user_id, read) where not read;
+  ### 2. Backend Event Trigger
+  Whenever a critical event occurs in dispatchController.js:
+    // After creating an emergency alert:
+    await db.from('notifications').insert({
+      hospital_id: hospitalId,
+      type: 'emergency_alert',
+      title: 'Critical Blood Request Created',
+      message: `B- Negative (${unitsNeeded} units) dispatched for Trauma Ward 2.`,
+      link: `/alerts/${alert.id}`
+    });
+
+    // Broadcast over socket:
+    io.to(`hospital:${hospitalId}`).emit('notification:new', {
+      id: notification.id,
+      title: 'Critical Blood Request Created',
+      message: `B- Negative (${unitsNeeded} units) dispatched for Trauma Ward 2.`,
+      type: 'emergency_alert',
+      createdAt: new Date().toISOString()
+    });
+
+  ### 3. Frontend Real-Time Hook (useNotifications.js)
+
+    export function useNotifications() {
+      const [notifications, setNotifications] = useState([]);
+      const unreadCount = notifications.filter(n => !n.read).length;
+
+      useEffect(() => {
+        // 1. Fetch persistent history on mount
+        api.get('/api/notifications').then(data => setNotifications(data));
+
+        // 2. Listen for real-time socket events
+        const socket = getSocket();
+        socket.on('notification:new', (newNotif) => {
+          setNotifications(prev => [newNotif, ...prev]);
+          
+          // 3. Play sound & trigger desktop notification
+          playEmergencyChime();
+          if (Notification.permission === 'granted') {
+            new Notification(newNotif.title, { body: newNotif.message, icon: '/favicon.svg' });
+          }
+        });
+      }, []);
+
+      const markAsRead = async (id) => {
+        setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+        await api.patch(`/api/notifications/${id}/read`);
+      };
+
+      return { notifications, unreadCount, markAsRead };
+    }
+
+  ### 4. Interactive Bell Dropdown Component (NotificationCenter.jsx)
+
+  When clicking the bell in Navbar.jsx, instead of just a static button, a floating panel opens showing:
+
+  • Unread Counter Badge: Glowing red pill with the real number of active notifications.
+  • Notification List:
+      • 🔴 Critical Request: "Urgent O- needed at Felege Hiwot Hospital" (2 min ago)
+      • 🔵 Donor En Route: "PL-0248 accepted dispatch (ETA 9 min)" (5 min ago)
+      • 🟢 Reserves Updated: "1 unit of B- verified and credited to Trauma Ward 2" (12 min ago)
+  • Actions: "Mark all as read" and click-to-view which immediately switches to the relevant tab or opens the alert.
+  • Native Desktop Push: Requests Notification.requestPermission() so dispatchers receive alerts even when working in another tab or application.
+  ──────
+  ### Implementation Next Steps
+
+  1. For Google Maps: Would you like to provide a Google Maps API Key in client/.env.local to enable the Google Maps engine, or should we keep our dark
+  Leaflet engine and add the live route tracking simulation first?
+  2. For Notifications: We can build the real NotificationCenter.jsx dropdown directly into the navbar with sound chimes, desktop push permissions, and
+  live socket sync right now.
