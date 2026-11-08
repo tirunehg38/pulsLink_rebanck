@@ -3,90 +3,167 @@
  * Manages Supabase Auth session, profile sync, and role permissions.
  */
 
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { api } from '../lib/api.js';
+import { disconnectSocket } from '../lib/socket.js';
+
+export const AuthStatus = Object.freeze({
+  INITIALIZING: 'INITIALIZING',
+  SIGNED_OUT: 'SIGNED_OUT',
+  CONFIRMATION_PENDING: 'CONFIRMATION_PENDING',
+  PROFILE_LOADING: 'PROFILE_LOADING',
+  READY: 'READY',
+  ERROR: 'ERROR'
+});
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const [status, setStatus] = useState(AuthStatus.INITIALIZING);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
 
-  const fetchProfile = useCallback(async () => {
-    try {
-      const data = await api.get('/api/profiles/me');
-      setProfile(data);
-      return data;
-    } catch (err) {
-      console.warn('[AuthContext] Unable to load profile:', err.message);
-      setProfile(null);
-      return null;
+  // Tracks the sequence of profile requests to discard stale responses and prevent duplicate requests
+  const latestRequestIdRef = useRef(0);
+  const inFlightPromiseRef = useRef(null);
+
+  /**
+   * Internal profile fetcher with deduplication and stale response protection.
+   */
+  const fetchProfileInternal = useCallback(async () => {
+    // If a request is already running for the current cycle, reuse it
+    if (inFlightPromiseRef.current) {
+      return inFlightPromiseRef.current;
     }
+
+    const currentRequestId = ++latestRequestIdRef.current;
+    setStatus(AuthStatus.PROFILE_LOADING);
+
+    const promise = (async () => {
+      try {
+        const data = await api.get('/api/profiles/me');
+
+        // Check if request is stale or user signed out in the meantime
+        if (currentRequestId !== latestRequestIdRef.current) {
+          return null;
+        }
+
+        setProfile(data);
+        setAuthError(null);
+        setStatus(AuthStatus.READY);
+        return data;
+      } catch (err) {
+        if (currentRequestId !== latestRequestIdRef.current) {
+          return null;
+        }
+
+        console.warn('[AuthContext] Unable to load profile:', err.message);
+        setProfile(null);
+        setAuthError(err.message || 'Unable to load profile.');
+        setStatus(AuthStatus.ERROR);
+        return null;
+      } finally {
+        inFlightPromiseRef.current = null;
+      }
+    })();
+
+    inFlightPromiseRef.current = promise;
+    return promise;
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    return await fetchProfile();
-  }, [fetchProfile]);
+    return await fetchProfileInternal(user?.id);
+  }, [fetchProfileInternal, user?.id]);
 
   useEffect(() => {
     let mounted = true;
 
+    // 1. Initial session check on application start
     async function initSession() {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.user && mounted) {
+        const { data: { session }, error } = await supabase.auth.getSession();
+        if (error) throw error;
+
+        if (!mounted) return;
+
+        if (session?.user) {
           setUser(session.user);
-          await fetchProfile();
+          await fetchProfileInternal(session.user.id);
+        } else {
+          setUser(null);
+          setProfile(null);
+          setStatus(AuthStatus.SIGNED_OUT);
         }
       } catch (err) {
-        console.error('[AuthContext] Session init error:', err);
-      } finally {
-        if (mounted) setLoading(false);
+        if (mounted) {
+          console.error('[AuthContext] Session initialization error:', err);
+          setUser(null);
+          setProfile(null);
+          setAuthError(err.message);
+          setStatus(AuthStatus.ERROR);
+        }
       }
     }
 
     initSession();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (session?.user) {
-        setUser(session.user);
-        await fetchProfile();
-      } else {
+    // 2. Auth State Change Listener (Kept strictly SYNCHRONOUS)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        latestRequestIdRef.current++;
+        inFlightPromiseRef.current = null;
         setUser(null);
         setProfile(null);
+        setAuthError(null);
+        setStatus(AuthStatus.SIGNED_OUT);
+        disconnectSocket();
+      } else if (session?.user) {
+        setUser(session.user);
+        // Schedule profile fetch outside synchronous callback
+        queueMicrotask(() => {
+          if (mounted) {
+            fetchProfileInternal(session.user.id);
+          }
+        });
       }
-      setLoading(false);
     });
 
     return () => {
       mounted = false;
       subscription?.unsubscribe();
     };
-  }, [fetchProfile]);
+  }, [fetchProfileInternal]);
 
+  /**
+   * Email and password sign in
+   */
   const signIn = async (email, password) => {
     setAuthError(null);
-    setLoading(true);
+    setStatus(AuthStatus.PROFILE_LOADING);
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
+
       setUser(data.user);
-      const userProfile = await fetchProfile();
+      const userProfile = await fetchProfileInternal(data.user.id);
       return { user: data.user, profile: userProfile };
     } catch (err) {
       setAuthError(err.message);
+      setStatus(AuthStatus.SIGNED_OUT);
       throw err;
-    } finally {
-      setLoading(false);
     }
   };
 
-  const signUp = async ({ email, password, fullName, phone, role = 'donor', bloodType, latitude, longitude }) => {
+  /**
+   * Public registration - NO role parameter allowed
+   */
+  const signUp = async ({ email, password, fullName, phone }) => {
     setAuthError(null);
-    setLoading(true);
+    setStatus(AuthStatus.PROFILE_LOADING);
     try {
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -94,61 +171,74 @@ export function AuthProvider({ children }) {
         options: {
           data: {
             full_name: fullName,
-            phone_number: phone,
-            role
+            phone_number: phone || null
           }
         }
       });
       if (error) throw error;
 
-      setUser(data.user);
-
-      // If registered as donor with blood type, register in donors table
-      if (data.session && role === 'donor' && bloodType && latitude !== undefined && longitude !== undefined) {
-        try {
-          await api.post('/api/donors/register', {
-            bloodType,
-            phone,
-            latitude,
-            longitude,
-            available: true,
-            smsNotificationsEnabled: true
-          });
-        } catch (donorErr) {
-          console.warn('[AuthContext] Donor registration deferred:', donorErr.message);
-        }
+      // If email confirmation is required and no session was returned, user must check email
+      if (!data.session) {
+        setUser(null);
+        setProfile(null);
+        setStatus(AuthStatus.CONFIRMATION_PENDING);
+        return { needsConfirmation: true, user: data.user };
       }
 
-      await fetchProfile();
-      return data;
+      // If session was immediately granted
+      setUser(data.user);
+      const userProfile = await fetchProfileInternal(data.user.id);
+      return { needsConfirmation: false, user: data.user, profile: userProfile };
     } catch (err) {
       setAuthError(err.message);
+      setStatus(AuthStatus.SIGNED_OUT);
       throw err;
-    } finally {
-      setLoading(false);
     }
   };
 
+  /**
+   * Authenticated sign out with explicit error checking and teardown
+   */
   const signOut = async () => {
-    setLoading(true);
+    setStatus(AuthStatus.PROFILE_LOADING);
     try {
-      await supabase.auth.signOut();
-      setUser(null);
-      setProfile(null);
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
     } catch (err) {
       console.error('[AuthContext] Sign out error:', err);
+      throw err;
     } finally {
-      setLoading(false);
+      latestRequestIdRef.current++;
+      inFlightPromiseRef.current = null;
+      setUser(null);
+      setProfile(null);
+      setAuthError(null);
+      setStatus(AuthStatus.SIGNED_OUT);
+      disconnectSocket();
     }
   };
 
-  const role = profile?.role || 'donor';
+  // Safe role resolution: NO default fallback to 'donor' when profile is unavailable
+  const role = profile?.role || null;
   const hospitalId = profile?.staff?.hospitalId || null;
   const isDonor = role === 'donor';
   const isStaff = role === 'hospital_staff';
   const isAdmin = role === 'admin';
 
+  // Incomplete donor profile vs error
+  const needsDonorOnboarding = isDonor && (!profile?.donor || !profile?.donor?.blood_type);
+  const isUnassignedStaff = isStaff && !hospitalId;
+
+  const isInitializing = status === AuthStatus.INITIALIZING;
+  const isSignedOut = status === AuthStatus.SIGNED_OUT;
+  const isConfirmationPending = status === AuthStatus.CONFIRMATION_PENDING;
+  const isProfileLoading = status === AuthStatus.PROFILE_LOADING;
+  const isReady = status === AuthStatus.READY;
+  const isError = status === AuthStatus.ERROR;
+  const loading = isInitializing || isProfileLoading;
+
   const value = {
+    status,
     user,
     profile,
     role,
@@ -156,6 +246,14 @@ export function AuthProvider({ children }) {
     isDonor,
     isStaff,
     isAdmin,
+    needsDonorOnboarding,
+    isUnassignedStaff,
+    isInitializing,
+    isSignedOut,
+    isConfirmationPending,
+    isProfileLoading,
+    isReady,
+    isError,
     loading,
     authError,
     signIn,

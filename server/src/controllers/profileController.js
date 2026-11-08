@@ -20,12 +20,13 @@ function handleProfileError(res, error, defaultMessage = 'Unable to process prof
 /**
  * GET /api/profiles/me
  * Retrieve the authenticated user's profile and role-specific details.
+ * Applies any pending staff invitations automatically.
  */
 export async function getProfile(req, res) {
   try {
     const userId = req.user.id;
 
-    const { data: profile, error: profileError } = await db
+    let { data: profile, error: profileError } = await db
       .from('profiles')
       .select('id, full_name, phone_number, role')
       .eq('id', userId)
@@ -34,6 +35,59 @@ export async function getProfile(req, res) {
     if (profileError) throw profileError;
     if (!profile) {
       return res.status(404).json({ error: 'Profile not found.' });
+    }
+
+    // Check for pending staff invitations by verified email
+    if (req.user?.email && profile.role !== 'admin') {
+      try {
+        const { data: inv } = await db
+          .from('staff_invitations')
+          .select('*')
+          .eq('email', req.user.email.toLowerCase().trim())
+          .eq('status', 'pending')
+          .maybeSingle();
+
+        if (inv) {
+          // Apply assignment atomically
+          try {
+            await db.rpc('assign_hospital_staff', {
+              p_user_id: userId,
+              p_hospital_id: inv.hospital_id,
+              p_staff_role: inv.staff_role || 'staff'
+            });
+          } catch {
+            await db.from('profiles').update({ role: 'hospital_staff' }).eq('id', userId);
+            await db.from('hospital_staff').upsert({
+              user_id: userId,
+              hospital_id: inv.hospital_id,
+              staff_role: inv.staff_role || 'staff'
+            }, { onConflict: 'user_id' });
+          }
+
+          // Mark invitation as accepted
+          await db
+            .from('staff_invitations')
+            .update({ status: 'accepted', accepted_at: new Date().toISOString() })
+            .eq('id', inv.id);
+
+          // Audit log
+          try {
+            await db.from('auth_audit_logs').insert({
+              action: 'accept_staff_invite',
+              actor_id: userId,
+              target_user_id: userId,
+              target_hospital_id: inv.hospital_id,
+              details: { invitationId: inv.id, staffRole: inv.staff_role }
+            });
+          } catch {
+            // Non-blocking
+          }
+
+          profile.role = 'hospital_staff';
+        }
+      } catch {
+        // Non-blocking
+      }
     }
 
     const response = {

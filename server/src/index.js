@@ -39,8 +39,12 @@ const io = new Server(server, { cors: { origin } });
 initSocket(io);
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  startSmsWorker();
-  const port = process.env.PORT || 3000;
+  if (process.env.ENABLE_SMS_WORKER !== 'false') {
+    startSmsWorker();
+  } else {
+    console.log('[SMS Queue] Background worker disabled via ENABLE_SMS_WORKER=false.');
+  }
+  const port = process.env.PORT || 5000;
   server.on('error', (error) => {
     console.error('Server failed to start:', error.message);
     process.exit(1);
