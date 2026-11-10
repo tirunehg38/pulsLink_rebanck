@@ -56,8 +56,46 @@ export async function listStaff(req, res) {
       query = query.eq('hospital_id', hospitalId);
     }
 
-    const { data: staffList, error } = await query;
-    if (error) throw error;
+    let staffList;
+    const { data, error } = await query;
+    if (error) {
+      if (error.code === 'PGRST200') {
+        let staffQuery = db.from('hospital_staff').select('user_id, hospital_id, staff_role');
+        if (hospitalId) {
+          staffQuery = staffQuery.eq('hospital_id', hospitalId);
+        }
+        const { data: rawStaff, error: staffError } = await staffQuery;
+        if (staffError) throw staffError;
+
+        const staffItems = rawStaff || [];
+        const userIds = [...new Set(staffItems.map(s => s.user_id).filter(Boolean))];
+        const hospitalIds = [...new Set(staffItems.map(s => s.hospital_id).filter(Boolean))];
+
+        const [profilesRes, hospitalsRes] = await Promise.all([
+          userIds.length > 0
+            ? db.from('profiles').select('id, full_name, phone_number, role').in('id', userIds)
+            : { data: [] },
+          hospitalIds.length > 0
+            ? db.from('hospitals').select('id, name, verified').in('id', hospitalIds)
+            : { data: [] }
+        ]);
+
+        const profileMap = new Map((profilesRes.data || []).map(p => [p.id, p]));
+        const hospitalMap = new Map((hospitalsRes.data || []).map(h => [h.id, h]));
+
+        staffList = staffItems.map(item => ({
+          user_id: item.user_id,
+          hospital_id: item.hospital_id,
+          staff_role: item.staff_role,
+          profiles: profileMap.get(item.user_id) || null,
+          hospitals: hospitalMap.get(item.hospital_id) || null
+        }));
+      } else {
+        throw error;
+      }
+    } else {
+      staffList = data;
+    }
 
     const formatted = (staffList || []).map(item => ({
       userId: item.user_id,

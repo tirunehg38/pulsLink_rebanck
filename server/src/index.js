@@ -39,7 +39,8 @@ const io = new Server(server, { cors: { origin } });
 initSocket(io);
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  if (process.env.ENABLE_SMS_WORKER !== 'false') {
+  const isWorkerDisabled = String(process.env.ENABLE_SMS_WORKER ?? '').trim().toLowerCase() === 'false';
+  if (!isWorkerDisabled) {
     startSmsWorker();
   } else {
     console.log('[SMS Queue] Background worker disabled via ENABLE_SMS_WORKER=false.');
