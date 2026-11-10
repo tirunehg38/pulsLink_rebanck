@@ -15,13 +15,21 @@ begin
       and c.confkey = array[(select attnum from pg_attribute
         where attrelid = 'public.profiles'::regclass and attname = 'id')]::smallint[]
   ) then
-    if exists (
-      select 1 from public.hospital_staff s
-      left join public.profiles p on p.id = s.user_id
-      where s.user_id is not null and p.id is null
-    ) then
-      raise exception 'Staff assignments have missing profiles. Restore their profiles before rerunning migration 010; no assignments were deleted.';
-    end if;
+    -- Backfill missing profiles for any existing hospital_staff records before adding constraint
+    insert into public.profiles (id, full_name, role)
+    select 
+      s.user_id,
+      coalesce(
+        u.raw_user_meta_data->>'full_name',
+        u.raw_user_meta_data->>'name',
+        split_part(u.email, '@', 1),
+        'Hospital Staff'
+      ),
+      'hospital_staff'
+    from public.hospital_staff s
+    left join auth.users u on u.id = s.user_id
+    where not exists (select 1 from public.profiles p where p.id = s.user_id)
+    on conflict (id) do update set role = 'hospital_staff';
 
     alter table public.hospital_staff
       add constraint hospital_staff_profile_relationship_fkey

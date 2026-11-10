@@ -6,6 +6,7 @@ export default function useHospitalOperations(hospitalId) {
   const [data, setData] = useState(null);
   const [inventory, setInventory] = useState(null);
   const [hospitals, setHospitals] = useState([]);
+  const [directoryAvailable, setDirectoryAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -20,6 +21,7 @@ export default function useHospitalOperations(hospitalId) {
       hospitalId ? api.get(`/api/hospitals/${hospitalId}/stock`) : Promise.resolve(null)
     ]);
     if (sequenceId !== sequence.current) return;
+    setDirectoryAvailable(results[0].status === 'fulfilled');
     if (results[0].status === 'fulfilled') setHospitals(results[0].value);
     if (results[1].status === 'fulfilled') setData(results[1].value);
     if (results[2].status === 'fulfilled') setInventory({ hospitalId, values: results[2].value?.inventory || null });
@@ -44,5 +46,5 @@ export default function useHospitalOperations(hospitalId) {
   }
   const scopedData = data?.hospital.id === hospitalId ? data : null;
   const scopedInventory = inventory?.hospitalId === hospitalId ? inventory.values : null;
-  return { data: scopedData, inventory: scopedInventory, hospitals, loading, busy, error, notice, setNotice, updatedAt, reload, mutate };
+  return { data: scopedData, inventory: scopedInventory, hospitals, directoryAvailable, loading, busy, error, notice, setNotice, updatedAt, reload, mutate };
 }
