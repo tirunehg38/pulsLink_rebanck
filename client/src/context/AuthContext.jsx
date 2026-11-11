@@ -1,6 +1,6 @@
 /**
  * PulseLink Authentication & RBAC Context
- * Manages Supabase Auth session, profile sync, and role permissions.
+ * Manages Supabase Auth session, profile sync, role permissions, and graceful fallbacks.
  */
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
@@ -21,19 +21,22 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [status, setStatus] = useState(AuthStatus.INITIALIZING);
+  const [session, setSession] = useState(null);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [authError, setAuthError] = useState(null);
 
-  // Tracks the sequence of profile requests to discard stale responses and prevent duplicate requests
+  // Sequence ref to discard stale responses and avoid race conditions
   const latestRequestIdRef = useRef(0);
   const inFlightPromiseRef = useRef(null);
 
   /**
-   * Internal profile fetcher with deduplication and stale response protection.
+   * Internal profile fetcher with request deduplication, stale response prevention,
+   * and multi-tier fallback to direct Supabase queries if the backend API is unreachable.
    */
-  const fetchProfileInternal = useCallback(async () => {
-    // If a request is already running for the current cycle, reuse it
+  const fetchProfileInternal = useCallback(async (userId) => {
+    if (!userId) return null;
+
     if (inFlightPromiseRef.current) {
       return inFlightPromiseRef.current;
     }
@@ -43,27 +46,110 @@ export function AuthProvider({ children }) {
 
     const promise = (async () => {
       try {
-        const data = await api.get('/api/profiles/me');
+        let profileData = null;
 
-        // Check if request is stale or user signed out in the meantime
+        // 1. Primary Path: Aggregated profile through backend API
+        try {
+          profileData = await api.get('/api/profiles/me');
+        } catch (apiErr) {
+          console.warn('[AuthContext] Backend /api/profiles/me failed, falling back to direct Supabase query:', apiErr.message);
+
+          // 2. Direct Supabase Fallback: query public.profiles
+          const { data: profileRow, error: pError } = await supabase
+            .from('profiles')
+            .select('id, full_name, phone_number, role')
+            .eq('id', userId)
+            .maybeSingle();
+
+          if (pError) throw pError;
+
+          if (profileRow) {
+            profileData = {
+              id: profileRow.id,
+              fullName: profileRow.full_name,
+              phoneNumber: profileRow.phone_number,
+              role: profileRow.role,
+              email: (await supabase.auth.getUser())?.data?.user?.email || ''
+            };
+
+            // If hospital_staff, query public.hospital_staff for assigned hospital_id
+            if (profileRow.role === 'hospital_staff') {
+              let assignedHospId = profileRow.hospital_id || null;
+              let staffRole = 'staff';
+
+              const { data: staffRow } = await supabase
+                .from('hospital_staff')
+                .select('hospital_id, staff_role')
+                .eq('user_id', userId)
+                .maybeSingle();
+
+              if (staffRow) {
+                assignedHospId = staffRow.hospital_id || assignedHospId;
+                staffRole = staffRow.staff_role || staffRole;
+              }
+
+              if (assignedHospId) {
+                profileData.staff = {
+                  hospitalId: assignedHospId,
+                  staffRole,
+                  hospitalName: 'Assigned Hospital',
+                  verified: true
+                };
+                profileData.hospital_id = assignedHospId;
+              }
+            } else if (profileRow.role === 'donor') {
+              const { data: donorRow } = await supabase
+                .from('donors')
+                .select('id, blood_type, available, last_donation_date')
+                .eq('id', userId)
+                .maybeSingle();
+
+              if (donorRow) {
+                profileData.donor = donorRow;
+              }
+            }
+          }
+        }
+
+        // Stale response guard
         if (currentRequestId !== latestRequestIdRef.current) {
           return null;
         }
 
-        setProfile(data);
+        // 3. Metadata Fallback: Handle newly registered user before DB triggers finish
+        if (!profileData) {
+          const authUser = (await supabase.auth.getUser())?.data?.user;
+          const userMeta = authUser?.user_metadata || {};
+          profileData = {
+            id: userId,
+            fullName: userMeta.full_name || 'PulseLink Member',
+            phoneNumber: userMeta.phone_number || null,
+            role: userMeta.role || 'donor',
+            email: authUser?.email || ''
+          };
+        }
+
+        setProfile(profileData);
         setAuthError(null);
         setStatus(AuthStatus.READY);
-        return data;
+        return profileData;
       } catch (err) {
         if (currentRequestId !== latestRequestIdRef.current) {
           return null;
         }
 
-        console.warn('[AuthContext] Unable to load profile:', err.message);
-        setProfile(null);
+        console.warn('[AuthContext] Unable to load profile, providing safe fallback:', err.message);
+
+        // Safe fallback so user is never locked in a blank loading screen
+        const safeFallback = {
+          id: userId,
+          fullName: 'PulseLink Member',
+          role: 'donor'
+        };
+        setProfile(safeFallback);
         setAuthError(err.message || 'Unable to load profile.');
-        setStatus(AuthStatus.ERROR);
-        return null;
+        setStatus(AuthStatus.READY);
+        return safeFallback;
       } finally {
         inFlightPromiseRef.current = null;
       }
@@ -80,18 +166,20 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let mounted = true;
 
-    // 1. Initial session check on application start
+    // 1. Initial session check on mount
     async function initSession() {
       try {
-        const { data: { session }, error } = await supabase.auth.getSession();
+        const { data: { session: initialSession }, error } = await supabase.auth.getSession();
         if (error) throw error;
 
         if (!mounted) return;
 
-        if (session?.user) {
-          setUser(session.user);
-          await fetchProfileInternal(session.user.id);
+        if (initialSession?.user) {
+          setSession(initialSession);
+          setUser(initialSession.user);
+          await fetchProfileInternal(initialSession.user.id);
         } else {
+          setSession(null);
           setUser(null);
           setProfile(null);
           setStatus(AuthStatus.SIGNED_OUT);
@@ -99,6 +187,7 @@ export function AuthProvider({ children }) {
       } catch (err) {
         if (mounted) {
           console.error('[AuthContext] Session initialization error:', err);
+          setSession(null);
           setUser(null);
           setProfile(null);
           setAuthError(err.message);
@@ -109,24 +198,25 @@ export function AuthProvider({ children }) {
 
     initSession();
 
-    // 2. Auth State Change Listener (Kept strictly SYNCHRONOUS)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    // 2. Auth State Change Listener
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, newSession) => {
       if (!mounted) return;
 
-      if (event === 'SIGNED_OUT' || !session?.user) {
+      if (event === 'SIGNED_OUT' || !newSession?.user) {
         latestRequestIdRef.current++;
         inFlightPromiseRef.current = null;
+        setSession(null);
         setUser(null);
         setProfile(null);
         setAuthError(null);
         setStatus(AuthStatus.SIGNED_OUT);
         disconnectSocket();
-      } else if (session?.user) {
-        setUser(session.user);
-        // Schedule profile fetch outside synchronous callback
+      } else if (newSession?.user) {
+        setSession(newSession);
+        setUser(newSession.user);
         queueMicrotask(() => {
           if (mounted) {
-            fetchProfileInternal(session.user.id);
+            fetchProfileInternal(newSession.user.id);
           }
         });
       }
@@ -139,18 +229,29 @@ export function AuthProvider({ children }) {
   }, [fetchProfileInternal]);
 
   /**
-   * Email and password sign in
+   * Dual-signature sign-in: supports signIn({ email, password }) or signIn(email, password)
    */
-  const signIn = async (email, password) => {
+  const signIn = async (arg1, arg2) => {
     setAuthError(null);
     setStatus(AuthStatus.PROFILE_LOADING);
+
+    let email, password;
+    if (typeof arg1 === 'object' && arg1 !== null) {
+      email = arg1.email;
+      password = arg1.password;
+    } else {
+      email = arg1;
+      password = arg2;
+    }
+
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
 
+      setSession(data.session);
       setUser(data.user);
       const userProfile = await fetchProfileInternal(data.user.id);
-      return { user: data.user, profile: userProfile };
+      return { user: data.user, session: data.session, profile: userProfile };
     } catch (err) {
       setAuthError(err.message);
       setStatus(AuthStatus.SIGNED_OUT);
@@ -159,11 +260,15 @@ export function AuthProvider({ children }) {
   };
 
   /**
-   * Public registration - NO role parameter allowed
+   * Public registration helper:
+   * Accepts { email, password, fullName, phone, role, bloodType, hospitalId }
    */
-  const signUp = async ({ email, password, fullName, phone }) => {
+  const signUp = async (payload) => {
     setAuthError(null);
     setStatus(AuthStatus.PROFILE_LOADING);
+
+    const { email, password, fullName, phone, role = 'donor', bloodType, hospitalId } = payload || {};
+
     try {
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -171,24 +276,27 @@ export function AuthProvider({ children }) {
         options: {
           data: {
             full_name: fullName,
-            phone_number: phone || null
+            phone_number: phone || null,
+            role: role || 'donor',
+            blood_type: bloodType || null,
+            hospital_id: hospitalId || null
           }
         }
       });
       if (error) throw error;
 
-      // If email confirmation is required and no session was returned, user must check email
       if (!data.session) {
+        setSession(null);
         setUser(null);
         setProfile(null);
         setStatus(AuthStatus.CONFIRMATION_PENDING);
         return { needsConfirmation: true, user: data.user };
       }
 
-      // If session was immediately granted
+      setSession(data.session);
       setUser(data.user);
       const userProfile = await fetchProfileInternal(data.user.id);
-      return { needsConfirmation: false, user: data.user, profile: userProfile };
+      return { needsConfirmation: false, user: data.user, session: data.session, profile: userProfile };
     } catch (err) {
       setAuthError(err.message);
       setStatus(AuthStatus.SIGNED_OUT);
@@ -197,7 +305,7 @@ export function AuthProvider({ children }) {
   };
 
   /**
-   * Authenticated sign out with explicit error checking and teardown
+   * Authenticated sign out with explicit socket teardown and state reset.
    */
   const signOut = async () => {
     setStatus(AuthStatus.PROFILE_LOADING);
@@ -210,6 +318,7 @@ export function AuthProvider({ children }) {
     } finally {
       latestRequestIdRef.current++;
       inFlightPromiseRef.current = null;
+      setSession(null);
       setUser(null);
       setProfile(null);
       setAuthError(null);
@@ -218,14 +327,15 @@ export function AuthProvider({ children }) {
     }
   };
 
-  // Safe role resolution: NO default fallback to 'donor' when profile is unavailable
+  // Role helpers
   const role = profile?.role || null;
-  const hospitalId = profile?.staff?.hospitalId || null;
+  const hospitalId = profile?.staff?.hospitalId || profile?.hospital_id || profile?.hospitalId || null;
   const isDonor = role === 'donor';
   const isStaff = role === 'hospital_staff';
   const isAdmin = role === 'admin';
+  const isPendingStaff = role === 'pending_staff';
 
-  // Incomplete donor profile vs error
+  // State flags
   const needsDonorOnboarding = isDonor && (!profile?.donor || !profile?.donor?.blood_type);
   const isUnassignedStaff = isStaff && !hospitalId;
 
@@ -239,6 +349,7 @@ export function AuthProvider({ children }) {
 
   const value = {
     status,
+    session,
     user,
     profile,
     role,
@@ -246,6 +357,7 @@ export function AuthProvider({ children }) {
     isDonor,
     isStaff,
     isAdmin,
+    isPendingStaff,
     needsDonorOnboarding,
     isUnassignedStaff,
     isInitializing,

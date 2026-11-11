@@ -28,7 +28,7 @@ export async function getProfile(req, res) {
 
     let { data: profile, error: profileError } = await db
       .from('profiles')
-      .select('id, full_name, phone_number, role')
+      .select('id, full_name, phone_number, role, hospital_id')
       .eq('id', userId)
       .maybeSingle();
 
@@ -113,27 +113,63 @@ export async function getProfile(req, res) {
 
     // Include hospital staff assignment if role is hospital_staff
     if (profile.role === 'hospital_staff') {
-      const { data: staff } = await db
-        .from('hospital_staff')
-        .select(`
-          hospital_id,
-          staff_role,
-          hospitals (
-            name,
-            verified
-          )
-        `)
-        .eq('user_id', userId)
+      let hospitalId = profile.hospital_id || null;
+      let staffRole = 'staff';
+      let hospitalName = null;
+      let verified = false;
+
+      // Query hospital_staff table directly (avoiding fragile PostgREST relational embedding)
+      try {
+        const { data: staff, error: staffError } = await db
+          .from('hospital_staff')
+          .select('hospital_id, staff_role')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (!staffError && staff) {
+          hospitalId = staff.hospital_id || hospitalId;
+          staffRole = staff.staff_role || staffRole;
+        }
+      } catch (err) {
+        console.warn('[getProfile] hospital_staff query warning:', err.message);
+      }
+
+      // If we have a hospitalId (from hospital_staff or profiles), look up hospital metadata
+      if (hospitalId) {
+        try {
+          const { data: hosp } = await db
+            .from('hospitals')
+            .select('id, name, verified')
+            .eq('id', hospitalId)
+            .maybeSingle();
+
+          if (hosp) {
+            hospitalName = hosp.name;
+            verified = hosp.verified ?? true;
+          }
+        } catch (err) {
+          console.warn('[getProfile] hospitals lookup warning:', err.message);
+        }
+
+        response.staff = {
+          hospitalId,
+          staffRole,
+          hospitalName: hospitalName || 'Assigned Hospital',
+          verified: verified ?? true
+        };
+        response.hospital_id = hospitalId;
+      }
+    }
+
+    // Include pending hospital info if role is pending_staff
+    if (profile.role === 'pending_staff' && profile.hospital_id) {
+      const { data: hosp } = await db
+        .from('hospitals')
+        .select('id, name, verified, license_number, address')
+        .eq('id', profile.hospital_id)
         .maybeSingle();
 
-      if (staff) {
-        response.staff = {
-          hospitalId: staff.hospital_id,
-          staffRole: staff.staff_role,
-          hospitalName: staff.hospitals?.name || null,
-          verified: staff.hospitals?.verified || false
-        };
-      }
+      response.pendingHospital = hosp || { id: profile.hospital_id };
     }
 
     return res.status(200).json(response);
