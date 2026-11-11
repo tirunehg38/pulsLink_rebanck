@@ -422,3 +422,22 @@ export function emitDonorNoShow(alertId, data = {}) {
     ioInstance.emit('donor:no_show', payload);
   }
 }
+
+/**
+ * Emit hospital approval notification scoped to hospital room and admin room
+ */
+export function emitHospitalApproved(hospitalId, data = {}) {
+  if (!ioInstance) return;
+  const payload = {
+    hospitalId,
+    hospitalName: data.hospitalName || 'Healthcare Facility',
+    approvedAt: new Date().toISOString()
+  };
+
+  ioInstance.to(`hospital:${hospitalId}`).emit('hospital:approved', payload);
+  ioInstance.to('admin').emit('hospital:approved', payload);
+
+  if (typeof ioInstance.emit === 'function') {
+    ioInstance.emit('hospital:approved', payload);
+  }
+}

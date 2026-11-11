@@ -736,10 +736,21 @@ export default function AuthView({ initialMode = 'login' }) {
               {role ? (
                 <button
                   type="button"
-                  onClick={() => navigate(getDefaultPath(role))}
-                  className="w-full bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-semibold py-2.5 rounded-xl transition-all cursor-pointer"
+                  disabled={loading}
+                  onClick={async () => {
+                    setLoading(true);
+                    try {
+                      const p = await refreshProfile();
+                      navigate(getDefaultPath(p?.role || role));
+                    } catch {
+                      navigate(getDefaultPath(role));
+                    } finally {
+                      setLoading(false);
+                    }
+                  }}
+                  className="w-full bg-[#2563EB] hover:bg-blue-600 disabled:opacity-50 text-white text-xs font-semibold py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5"
                 >
-                  Go to Permitted Dashboard
+                  {loading ? <LoadingSpinner size="sm" /> : <span>Go to Permitted Dashboard</span>}
                 </button>
               ) : (
                 <button

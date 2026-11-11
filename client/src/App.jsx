@@ -10,12 +10,17 @@
 
 import { dashboardPath } from './lib/roleRouting.js';
 import React, { useState } from 'react';
-import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import { useSocket } from './context/SocketContext.jsx';
 import Navbar from './components/common/Navbar.jsx';
+import ProtectedRoute from './components/ProtectedRoute.jsx';
 import LoadingSpinner from './components/common/LoadingSpinner.jsx';
 import AuthView from './views/AuthView.jsx';
+import Login from './pages/Login.jsx';
+import Signup from './pages/Signup.jsx';
+import HospitalRegister from './pages/HospitalRegister.jsx';
+import RegistrationPending from './pages/RegistrationPending.jsx';
 import DonorOnboardingView from './views/DonorOnboardingView.jsx';
 import HospitalDashboard from './views/HospitalDashboard.jsx';
 import DonorDashboard from './views/DonorDashboard.jsx';
@@ -25,42 +30,6 @@ import ClinicalVerifyModal from './components/hospital/ClinicalVerifyModal.jsx';
 import useAlerts from './hooks/useAlerts.js';
 import { CheckCircle2 } from 'lucide-react';
 
-/**
- * Route Guard for protected content
- */
-function ProtectedRoute({ children, allowedRoles = [] }) {
-  const { user, role, loading, needsDonorOnboarding, isUnassignedStaff } = useAuth();
-  const location = useLocation();
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#090D16] flex flex-col items-center justify-center gap-3">
-        <LoadingSpinner size="lg" className="text-[#DC2626]" />
-        <span className="text-xs font-mono text-[#9CA3AF] tracking-wider uppercase">
-          Verifying security authorization...
-        </span>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
-  }
-
-  if (isUnassignedStaff) {
-    return <Navigate to="/access-denied" replace />;
-  }
-
-  if (role === 'donor' && needsDonorOnboarding && location.pathname !== '/onboarding/donor') {
-    return <Navigate to="/onboarding/donor" replace />;
-  }
-
-  if (allowedRoles.length > 0 && !allowedRoles.includes(role)) {
-    return <Navigate to={dashboardPath(role, { needsDonorOnboarding, isUnassignedStaff })} replace />;
-  }
-
-  return children;
-}
 
 /**
  * Route Guard for public-only screens (redirects logged-in users to permitted dashboard)
@@ -243,17 +212,21 @@ function RootRedirect() {
     return <Navigate to="/access-denied" replace />;
   }
 
+  if (role === 'pending_staff') {
+    return <Navigate to="/registration-pending" replace />;
+  }
+
   if (role === 'donor') {
     if (needsDonorOnboarding) return <Navigate to="/onboarding/donor" replace />;
-    return <Navigate to="/donor" replace />;
+    return <Navigate to="/donor/dashboard" replace />;
   }
 
   if (role === 'hospital_staff') {
-    return <Navigate to="/hospital" replace />;
+    return <Navigate to="/hospital/dashboard" replace />;
   }
 
   if (role === 'admin') {
-    return <Navigate to="/admin" replace />;
+    return <Navigate to="/admin/dashboard" replace />;
   }
 
   return <Navigate to="/login" replace />;
@@ -265,8 +238,10 @@ export default function App() {
       {/* ─────────────────────────────────────────────────────────────
           1. PUBLIC AUTHENTICATION ROUTES
          ───────────────────────────────────────────────────────────── */}
-      <Route path="/login" element={<PublicOnlyRoute><AuthView initialMode="login" /></PublicOnlyRoute>} />
-      <Route path="/signup" element={<PublicOnlyRoute><AuthView initialMode="signup" /></PublicOnlyRoute>} />
+      <Route path="/login" element={<PublicOnlyRoute><Login /></PublicOnlyRoute>} />
+      <Route path="/signup" element={<PublicOnlyRoute><Signup /></PublicOnlyRoute>} />
+      <Route path="/register-hospital" element={<HospitalRegister />} />
+      <Route path="/registration-pending" element={<RegistrationPending />} />
       <Route path="/check-email" element={<AuthView initialMode="check-email" />} />
       <Route path="/auth/callback" element={<AuthView initialMode="callback" />} />
       <Route path="/forgot-password" element={<AuthView initialMode="forgot-password" />} />
@@ -285,6 +260,15 @@ export default function App() {
         }
       />
 
+      {/* Protected Donor Routes */}
+      <Route
+        path="/donor/dashboard"
+        element={
+          <ProtectedRoute allowedRoles={['donor']}>
+            <DonorViewWrapper />
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/donor/*"
         element={
@@ -294,6 +278,15 @@ export default function App() {
         }
       />
 
+      {/* Protected Hospital Routes */}
+      <Route
+        path="/hospital/dashboard"
+        element={
+          <ProtectedRoute allowedRoles={['hospital_staff', 'admin']}>
+            <HospitalDashboard />
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/hospital/*"
         element={
@@ -303,6 +296,27 @@ export default function App() {
         }
       />
 
+      {/* Protected Admin Routes */}
+      <Route
+        path="/admin/dashboard"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <DashboardLayout activeTab="admin-registry">
+              <AdminDashboard />
+            </DashboardLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/*"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <DashboardLayout activeTab="admin-registry">
+              <AdminDashboard />
+            </DashboardLayout>
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/admin"
         element={

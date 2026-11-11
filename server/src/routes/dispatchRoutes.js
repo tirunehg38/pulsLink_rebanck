@@ -11,6 +11,7 @@ import {
   confirmDonation,
   markNoShow
 } from '../controllers/dispatchController.js';
+import { handleAiEmergencyMatch } from '../controllers/hospitalDispatchController.js';
 
 // Trusted backend integration tokens; never expose these in a browser bundle.
 function requireToken(variable) {
@@ -34,6 +35,7 @@ dispatchRoutes.get('/alerts/:alertId', authenticateUser, getAlertById);
 
 // 2. Alert Dispatch & Acceptance
 dispatchRoutes.post('/alerts', authenticateUser, requireRole('hospital_staff', 'admin'), createDispatch);
+dispatchRoutes.post('/alerts/ai-match', authenticateUser, requireRole('hospital_staff', 'admin'), handleAiEmergencyMatch);
 dispatchRoutes.post('/alerts/:alertId/accept', authenticateUser, requireRole('donor'), acceptDispatch);
 dispatchRoutes.patch('/alerts/:alertId/cancel', authenticateUser, requireRole('hospital_staff', 'admin'), cancelAlert);
 

@@ -13,8 +13,13 @@ import {
   getHospitalById,
   updateHospital
 } from '../controllers/hospitalController.js';
+import { registerRemoteHospital } from '../controllers/hospitalRegistrationController.js';
 
 export const hospitalRoutes = Router();
+
+// Public remote facility self-registration
+hospitalRoutes.post('/register-remote', registerRemoteHospital);
+
 hospitalRoutes.get('/:id/operations', authenticateUser, requireRole('hospital_staff', 'admin'), getHospitalOperations);
 
 /**
