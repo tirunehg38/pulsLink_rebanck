@@ -11,7 +11,7 @@ import { supabase } from '../lib/supabase.js';
 const SocketContext = createContext(null);
 
 export function SocketProvider({ children }) {
-  const { user, hospitalId, profile, isDonor, isStaff, isAdmin } = useAuth();
+  const { user, session, hospitalId, profile, isDonor, isStaff, isAdmin } = useAuth();
   const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [socketError, setSocketError] = useState(null);
@@ -92,6 +92,13 @@ export function SocketProvider({ children }) {
       cleanupPromise.then(cleanup => cleanup && cleanup());
     };
   }, [user]);
+
+  // Push refreshed JWTs to an active socket connection
+  useEffect(() => {
+    if (user && session?.access_token && socketRef.current) {
+      getSocket(session.access_token);
+    }
+  }, [user, session?.access_token]);
 
   // Join authorized hospital room for staff
   useEffect(() => {

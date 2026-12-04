@@ -5,6 +5,8 @@ import { donorRoutes } from './routes/donorRoutes.js';
 import { dispatchRoutes } from './routes/dispatchRoutes.js';
 import { profileRoutes } from './routes/profileRoutes.js';
 import { adminRoutes } from './routes/adminRoutes.js';
+import { aiRoutes } from './routes/aiRoutes.js';
+import { transferRoutes } from './routes/transferRoutes.js';
 import { startSmsWorker } from './services/smsService.js';
 import { initSocket } from './services/socketService.js';
 
@@ -26,6 +28,8 @@ app.use('/api/hospitals', hospitalRoutes);
 app.use('/api/donors', donorRoutes);
 app.use('/api/profiles', profileRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/api/transfers', transferRoutes);
 
 app.use((error, _req, res, _next) => {
   res.status(error.status === 400 || error.type === 'entity.too.large' ? 400 : 500).json({ error: 'Invalid request.' });

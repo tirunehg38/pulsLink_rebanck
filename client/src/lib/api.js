@@ -6,31 +6,73 @@
 import { supabase } from './supabase.js';
 
 const BASE_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:5000';
+const EXPIRY_REFRESH_BUFFER_MS = 30 * 1000;
 
-async function getAuthHeader() {
+let refreshPromise = null;
+
+async function refreshSessionOnce() {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const { data, error } = await supabase.auth.refreshSession();
+        if (error) {
+          const isRetryable = error.name === 'AuthRetryableFetchError' || error.status === 0;
+          if (!isRetryable) {
+            await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          }
+          return null;
+        }
+        return data?.session?.access_token || null;
+      } catch {
+        return null;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+  }
+  return refreshPromise;
+}
+
+async function getValidAccessToken({ forceRefresh = false } = {}) {
   try {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session?.access_token) {
-      return { Authorization: `Bearer ${session.access_token}` };
+    if (forceRefresh) {
+      return await refreshSessionOnce();
     }
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return null;
+
+    const expiresAtMs = session.expires_at ? session.expires_at * 1000 : 0;
+    if (!session.access_token || (expiresAtMs && expiresAtMs <= Date.now() + EXPIRY_REFRESH_BUFFER_MS)) {
+      const refreshedToken = await refreshSessionOnce();
+      return refreshedToken || session.access_token || null;
+    }
+
+    return session.access_token;
   } catch (err) {
     console.warn('[API Client] Could not resolve session token', err);
+    return null;
   }
-  return {};
+}
+
+async function getAuthHeader(forceRefresh = false) {
+  const token = await getValidAccessToken({ forceRefresh });
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 async function request(path, options = {}) {
-  const authHeaders = await getAuthHeader();
+  const { _retried = false, ...fetchOptions } = options;
+  const hasExplicitAuth = Boolean(fetchOptions.headers?.Authorization || fetchOptions.headers?.authorization);
+  const authHeaders = hasExplicitAuth ? {} : await getAuthHeader(false);
   const url = path.startsWith('http') ? path : `${BASE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
 
   const headers = {
     'Content-Type': 'application/json',
     ...authHeaders,
-    ...options.headers
+    ...fetchOptions.headers
   };
 
   const config = {
-    ...options,
+    ...fetchOptions,
     headers
   };
 
@@ -39,6 +81,13 @@ async function request(path, options = {}) {
   }
 
   const response = await fetch(url, config);
+
+  if (response.status === 401 && !_retried && !hasExplicitAuth) {
+    const refreshedToken = await refreshSessionOnce();
+    if (refreshedToken) {
+      return request(path, { ...options, _retried: true });
+    }
+  }
 
   let data;
   const contentType = response.headers.get('content-type');

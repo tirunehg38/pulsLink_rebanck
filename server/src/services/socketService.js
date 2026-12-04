@@ -5,6 +5,8 @@
  */
 
 import { supabaseAdmin as db } from '../config/supabaseAdmin.js';
+import { verifyAccessToken } from './authTokenVerifier.js';
+import { isAdminRole, isFacilityStaffRole } from '../utils/roles.js';
 
 let ioInstance = null;
 
@@ -32,10 +34,10 @@ export async function authenticateSocket(socket, next) {
   }
 
   try {
-    const { data: { user }, error: authError } = await db.auth.getUser(token);
+    const { user, error: authError } = await verifyAccessToken(token, db);
     if (authError || !user) {
-      const err = new Error('Unauthorized: Invalid or expired token.');
-      err.data = { code: 'INVALID_TOKEN' };
+      const err = new Error(authError?.message || 'Unauthorized: Invalid or expired token.');
+      err.data = { code: authError?.isNetworkError ? 'AUTH_UNAVAILABLE' : 'INVALID_TOKEN' };
       return next(err);
     }
 
@@ -52,7 +54,7 @@ export async function authenticateSocket(socket, next) {
     }
 
     let hospitalId = null;
-    if (profile.role === 'hospital_staff') {
+    if (isFacilityStaffRole(profile.role)) {
       const { data: staffRecord } = await db
         .from('hospital_staff')
         .select('hospital_id')
@@ -97,7 +99,7 @@ export function initSocket(io) {
   io.on('connection', (socket) => {
     // Automatically join role-specific scoped rooms upon authenticated connection
     if (socket.user) {
-      if (socket.user.role === 'admin') {
+      if (isAdminRole(socket.user.role)) {
         socket.join('admin');
       }
       if (socket.user.hospitalId) {
@@ -116,8 +118,8 @@ export function initSocket(io) {
       // Authorize: Admin or Hospital Staff assigned to this specific facility
       if (
         !socket.user ||
-        socket.user.role === 'admin' ||
-        (socket.user.role === 'hospital_staff' && socket.user.hospitalId === hid)
+        isAdminRole(socket.user.role) ||
+        (isFacilityStaffRole(socket.user.role) && socket.user.hospitalId === hid)
       ) {
         socket.join(`hospital:${hid}`);
         if (typeof socket.emit === 'function') {
@@ -146,9 +148,9 @@ export function initSocket(io) {
 
       // Authorize: Admin, assigned hospital staff, or active donors
       let authorized = false;
-      if (!socket.user || socket.user.role === 'admin' || socket.user.role === 'donor') {
+      if (!socket.user || isAdminRole(socket.user.role) || socket.user.role === 'donor') {
         authorized = true;
-      } else if (socket.user.role === 'hospital_staff') {
+      } else if (isFacilityStaffRole(socket.user.role)) {
         if (socket.user.hospitalId) {
           try {
             const { data: alert } = await db
@@ -196,7 +198,7 @@ export function initSocket(io) {
       // Authorize: Admin or own donor identity
       if (
         !socket.user ||
-        socket.user.role === 'admin' ||
+        isAdminRole(socket.user.role) ||
         (socket.user.role === 'donor' && (socket.user.donorId === did || socket.user.id === did))
       ) {
         socket.join(`donor:${did}`);
@@ -228,9 +230,11 @@ export function initSocket(io) {
       }
 
       try {
-        const { data: { user }, error } = await db.auth.getUser(token);
+        const { user, error } = await verifyAccessToken(token, db);
         if (error || !user) {
-          socket.disconnect(true);
+          if (!error?.isNetworkError) {
+            socket.disconnect(true);
+          }
           return;
         }
 
@@ -439,5 +443,35 @@ export function emitHospitalApproved(hospitalId, data = {}) {
 
   if (typeof ioInstance.emit === 'function') {
     ioInstance.emit('hospital:approved', payload);
+  }
+}
+
+/**
+ * Emit inter-facility transfer lifecycle events (requested, dispatched, delivered, rejected, cancelled)
+ */
+export function emitTransferEvent(eventName, transfer = {}) {
+  if (!ioInstance) return;
+  const payload = {
+    transferId: transfer.id,
+    requesterFacilityId: transfer.requester_facility_id,
+    supplierFacilityId: transfer.supplier_facility_id,
+    bloodType: transfer.blood_type,
+    bloodComponent: transfer.blood_component || 'whole_blood',
+    unitsRequested: transfer.units_requested,
+    unitsDispatched: transfer.units_dispatched,
+    status: transfer.status,
+    timestamp: new Date().toISOString()
+  };
+
+  if (transfer.requester_facility_id) {
+    ioInstance.to(`hospital:${transfer.requester_facility_id}`).emit(eventName, payload);
+  }
+  if (transfer.supplier_facility_id) {
+    ioInstance.to(`hospital:${transfer.supplier_facility_id}`).emit(eventName, payload);
+  }
+  ioInstance.to('admin').emit(eventName, payload);
+
+  if (typeof ioInstance.emit === 'function') {
+    ioInstance.emit(eventName, payload);
   }
 }

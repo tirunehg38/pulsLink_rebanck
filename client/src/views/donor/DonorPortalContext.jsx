@@ -7,6 +7,7 @@ export function DonorPortalProvider({ children }) {
   const auth = useAuth();
   const [records, setRecords] = useState(null);
   const [hospitals, setHospitals] = useState([]);
+  const [nearestCenters, setNearestCenters] = useState([]);
   const [position, setPosition] = useState(null);
   const [search, setSearch] = useState('');
   const [now, setNow] = useState(() => Date.now());
@@ -17,11 +18,21 @@ export function DonorPortalProvider({ children }) {
   const sequence = useRef(0);
   const reload = useCallback(async () => {
     const current = ++sequence.current;
-    const results = await Promise.allSettled([api.get('/api/donors/me/portal'), api.get('/api/hospitals')]);
+    const results = await Promise.allSettled([
+      api.get('/api/donors/me/portal'),
+      api.get('/api/hospitals'),
+      api.get('/api/donors/me/nearest-centers?includeHospitals=true')
+    ]);
     if (current !== sequence.current) return;
     if (results[0].status === 'fulfilled') setRecords(results[0].value);
     if (results[1].status === 'fulfilled') setHospitals(results[1].value);
-    setError(results.filter(result => result.status === 'rejected').map(result => result.reason.message).join(' '));
+    if (results[2].status === 'fulfilled' && results[2].value) {
+      setNearestCenters(results[2].value.centers || []);
+      if (results[2].value.origin?.latitude && results[2].value.origin?.longitude) {
+        setPosition([results[2].value.origin.latitude, results[2].value.origin.longitude]);
+      }
+    }
+    setError(results.slice(0, 2).filter(result => result.status === 'rejected').map(result => result.reason.message).join(' '));
     setLoading(false);
   }, []);
   useEffect(() => {
@@ -49,13 +60,17 @@ export function DonorPortalProvider({ children }) {
       await api.patch('/api/donors/me/preferences', { location_sharing: true });
       await api.patch('/api/donors/me/location', { latitude: coords.latitude, longitude: coords.longitude });
       setPosition([coords.latitude, coords.longitude]);
-      const nearby = await api.get(`/api/hospitals?lat=${coords.latitude}&lng=${coords.longitude}&radius=200000`);
+      const [nearby, centersRes] = await Promise.all([
+        api.get(`/api/hospitals?lat=${coords.latitude}&lng=${coords.longitude}&radius=200000`),
+        api.get(`/api/donors/me/nearest-centers?includeHospitals=true&lat=${coords.latitude}&lng=${coords.longitude}`)
+      ]);
       await reload();
       setHospitals(nearby);
-      setNotice('Current location updated. Continuous tracking is off.');
+      if (centersRes?.centers) setNearestCenters(centersRes.centers);
+      setNotice('Current location updated. Nearest Mini Blood Banks sorted by distance.');
     } catch (err) { setNotice(err.message || 'Location access was denied.'); }
     finally { setBusy(false); }
   };
   const donorLabel = records?.donor?.id ? `PL-${records.donor.id.replace(/-/g, '').slice(-8).toUpperCase()}` : '—';
-  return <Context.Provider value={{ ...auth, now, records, hospitals, position, setPosition, search, setSearch, loading, busy, error, notice, setNotice, reload, mutate, changeAvailability, shareLocation, donorLabel }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...auth, now, records, hospitals, nearestCenters, position, setPosition, search, setSearch, loading, busy, error, notice, setNotice, reload, mutate, changeAvailability, shareLocation, donorLabel }}>{children}</Context.Provider>;
 }

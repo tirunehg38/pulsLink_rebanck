@@ -1,10 +1,11 @@
 import { supabaseAdmin as db } from '../config/supabaseClient.js';
 import { validateId, queryResult } from '../routes/routeHelpers.js';
+import { isFacilityStaffRole } from '../utils/roles.js';
 export async function getHospitalOperations(req, res) {
   try {
     validateId(req.params.id);
-    if (req.user.role === 'hospital_staff' && req.user.hospitalId !== req.params.id) return res.status(403).json({ error: 'Access is limited to your assigned hospital.' });
-    const hospital = await queryResult(db.from('hospitals').select('id, name, verified, location').eq('id', req.params.id).maybeSingle());
+    if (isFacilityStaffRole(req.user.role) && req.user.hospitalId !== req.params.id) return res.status(403).json({ error: 'Access is limited to your assigned hospital.' });
+    const hospital = await queryResult(db.from('hospitals').select('id, name, verified, facility_type, parent_facility_id, accepts_voluntary_donors, location').eq('id', req.params.id).maybeSingle());
     if (!hospital) return res.status(404).json({ error: 'Hospital not found.' });
     const [alerts, responses] = await Promise.all([
       queryResult(db.from('emergency_alerts').select('*').eq('hospital_id', req.params.id).order('created_at', { ascending: false })),

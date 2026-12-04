@@ -11,6 +11,7 @@
 import { supabaseAdmin as db } from '../config/supabaseAdmin.js';
 import { validateId } from '../routes/routeHelpers.js';
 import { emitHospitalApproved } from '../services/socketService.js';
+import { DEFAULT_OPERATING_HOURS, normalizeFacilityType, staffProfileRoleForFacility } from '../utils/roles.js';
 
 // Haversine distance helper (Bahir Dar center: 11.5936 N, 37.3908 E)
 const BAHIR_DAR_COORDS = { latitude: 11.5936, longitude: 37.3908 };
@@ -66,8 +67,52 @@ export async function registerRemoteHospital(req, res) {
       longitude,
       adminFullName,
       adminEmail,
-      adminPassword
+      adminPassword,
+      facilityType: rawFacilityType,
+      parentFacilityId,
+      acceptsVoluntaryDonors,
+      dailyDonorCapacity,
+      operatingHours
     } = req.body || {};
+
+    // Public onboarding allows registering as a mini_blood_bank or hospital (never central_blood_bank)
+    const normalizedType = normalizeFacilityType(rawFacilityType, 'hospital');
+    const facilityType = normalizedType === 'central_blood_bank' ? 'hospital' : normalizedType;
+    if (rawFacilityType !== undefined && !['mini_blood_bank', 'hospital'].includes(String(rawFacilityType).trim().toLowerCase())) {
+      return res.status(400).json({ error: "facilityType must be 'mini_blood_bank' or 'hospital'." });
+    }
+
+    let resolvedParentId = null;
+    if (parentFacilityId) {
+      try {
+        validateId(parentFacilityId);
+        resolvedParentId = parentFacilityId;
+      } catch {
+        return res.status(400).json({ error: 'parentFacilityId must be a valid UUID.' });
+      }
+    } else if (facilityType === 'mini_blood_bank') {
+      try {
+        const { data: centralBank } = await db
+          .from('hospitals')
+          .select('id')
+          .eq('facility_type', 'central_blood_bank')
+          .limit(1)
+          .maybeSingle();
+        resolvedParentId = centralBank?.id || null;
+      } catch {
+        resolvedParentId = null;
+      }
+    }
+
+    const canCollectDonors = typeof acceptsVoluntaryDonors === 'boolean'
+      ? acceptsVoluntaryDonors
+      : facilityType === 'mini_blood_bank';
+    const donorCapacity = Number.isInteger(Number(dailyDonorCapacity)) && Number(dailyDonorCapacity) >= 0
+      ? Number(dailyDonorCapacity)
+      : (facilityType === 'mini_blood_bank' ? 30 : 0);
+    const hours = operatingHours && typeof operatingHours === 'object' && !Array.isArray(operatingHours)
+      ? operatingHours
+      : DEFAULT_OPERATING_HOURS;
 
     // 1. Validate required fields
     if (
@@ -136,22 +181,42 @@ export async function registerRemoteHospital(req, res) {
 
     const authUser = authData.user;
 
-    // 6. Insert unverified hospital record into public.hospitals
+    // 6. Insert unverified facility record into public.hospitals
     const locationWkt = `SRID=4326;POINT(${lng} ${lat})`;
-    const { data: hospital, error: hospErr } = await db
+    const baseInsert = {
+      name: hospitalName.trim(),
+      license_number: licenseNumber.trim(),
+      official_email: officialEmail.trim(),
+      contact_phone: phone.trim(),
+      address: address ? address.trim() : 'Bahir Dar, Amhara, Ethiopia',
+      verified: false,
+      applicant_user_id: authUser.id,
+      location: locationWkt
+    };
+    const hierarchyInsert = {
+      ...baseInsert,
+      facility_type: facilityType,
+      parent_facility_id: resolvedParentId,
+      accepts_voluntary_donors: canCollectDonors,
+      daily_donor_capacity: donorCapacity,
+      operating_hours: hours
+    };
+
+    let { data: hospital, error: hospErr } = await db
       .from('hospitals')
-      .insert({
-        name: hospitalName.trim(),
-        license_number: licenseNumber.trim(),
-        official_email: officialEmail.trim(),
-        contact_phone: phone.trim(),
-        address: address ? address.trim() : 'Bahir Dar, Amhara, Ethiopia',
-        verified: false,
-        applicant_user_id: authUser.id,
-        location: locationWkt
-      })
-      .select('id, name, license_number, verified')
+      .insert(hierarchyInsert)
+      .select('id, name, license_number, verified, facility_type, parent_facility_id')
       .single();
+
+    if (hospErr && hospErr.code === '42703') {
+      const retry = await db
+        .from('hospitals')
+        .insert(baseInsert)
+        .select('id, name, license_number, verified')
+        .single();
+      hospital = retry.data;
+      hospErr = retry.error;
+    }
 
     if (hospErr) {
       // Rollback auth user to avoid orphan accounts
@@ -176,7 +241,9 @@ export async function registerRemoteHospital(req, res) {
     return res.status(201).json({
       success: true,
       message: 'Registration submitted for verification.',
-      hospitalId: hospital.id
+      hospitalId: hospital.id,
+      facilityType: hospital.facility_type || facilityType,
+      parentFacilityId: hospital.parent_facility_id || resolvedParentId
     });
   } catch (error) {
     console.error('[registerRemoteHospital] Internal Error:', error);
@@ -190,11 +257,21 @@ export async function registerRemoteHospital(req, res) {
  */
 export async function getPendingHospitals(_req, res) {
   try {
-    const { data: hospitals, error } = await db
+    let { data: hospitals, error } = await db
       .from('hospitals')
-      .select('id, name, license_number, official_email, contact_phone, address, verified, created_at, applicant_user_id, location')
+      .select('id, name, license_number, official_email, contact_phone, address, verified, facility_type, parent_facility_id, accepts_voluntary_donors, daily_donor_capacity, created_at, applicant_user_id, location')
       .eq('verified', false)
       .order('created_at', { ascending: false });
+
+    if (error && error.code === '42703') {
+      const retry = await db
+        .from('hospitals')
+        .select('id, name, license_number, official_email, contact_phone, address, verified, created_at, applicant_user_id, location')
+        .eq('verified', false)
+        .order('created_at', { ascending: false });
+      hospitals = retry.data;
+      error = retry.error;
+    }
 
     if (error) throw error;
 
@@ -224,6 +301,10 @@ export async function getPendingHospitals(_req, res) {
       return {
         id: h.id,
         name: h.name,
+        facilityType: h.facility_type || 'hospital',
+        parentFacilityId: h.parent_facility_id || null,
+        acceptsVoluntaryDonors: Boolean(h.accepts_voluntary_donors),
+        dailyDonorCapacity: h.daily_donor_capacity ?? 0,
         licenseNumber: h.license_number || 'MOH-PENDING',
         officialEmail: h.official_email || '—',
         contactPhone: h.contact_phone || '—',
@@ -287,12 +368,15 @@ export async function approveHospital(req, res) {
         })
         .eq('id', id);
 
-      // Find applicant user ID
+      // Find applicant user ID & facility type
       const { data: hosp } = await db
         .from('hospitals')
-        .select('applicant_user_id, name')
+        .select('applicant_user_id, name, facility_type')
         .eq('id', id)
         .maybeSingle();
+
+      const approvedRole = staffProfileRoleForFacility(hosp?.facility_type);
+      const staffRoleLabel = hosp?.facility_type === 'mini_blood_bank' ? 'mini_bank_admin' : 'hospital_admin';
 
       let applicantUserId = hosp?.applicant_user_id;
       if (!applicantUserId) {
@@ -305,11 +389,11 @@ export async function approveHospital(req, res) {
       }
 
       if (applicantUserId) {
-        // Upgrade profile to hospital_staff
+        // Upgrade profile to facility-appropriate role
         await db
           .from('profiles')
           .update({
-            role: 'hospital_staff',
+            role: approvedRole,
             hospital_id: id
           })
           .eq('id', applicantUserId);
@@ -320,7 +404,7 @@ export async function approveHospital(req, res) {
           .upsert({
             user_id: applicantUserId,
             hospital_id: id,
-            staff_role: 'hospital_admin'
+            staff_role: staffRoleLabel
           }, { onConflict: 'user_id' });
       }
 
@@ -341,14 +425,16 @@ export async function approveHospital(req, res) {
     // Retrieve hospital name and applicant for broadcast and auth sync
     const { data: updatedHospital } = await db
       .from('hospitals')
-      .select('name, applicant_user_id')
+      .select('name, applicant_user_id, facility_type')
       .eq('id', id)
       .maybeSingle();
+
+    const approvedRole = staffProfileRoleForFacility(updatedHospital?.facility_type);
 
     if (updatedHospital?.applicant_user_id) {
       try {
         await db.auth.admin.updateUserById(updatedHospital.applicant_user_id, {
-          user_metadata: { role: 'hospital_staff', hospital_id: id }
+          user_metadata: { role: approvedRole, hospital_id: id }
         });
       } catch (err) {
         console.warn('[approveHospital] Non-blocking auth user metadata update failed:', err.message);

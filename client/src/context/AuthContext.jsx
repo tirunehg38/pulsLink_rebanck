@@ -52,6 +52,18 @@ export function AuthProvider({ children }) {
         try {
           profileData = await api.get('/api/profiles/me');
         } catch (apiErr) {
+          if (apiErr?.status === 401) {
+            await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+            if (currentRequestId === latestRequestIdRef.current) {
+              setSession(null);
+              setUser(null);
+              setProfile(null);
+              setAuthError('Your session has expired. Please sign in again.');
+              setStatus(AuthStatus.SIGNED_OUT);
+              disconnectSocket();
+            }
+            return null;
+          }
           console.warn('[AuthContext] Backend /api/profiles/me failed, falling back to direct Supabase query:', apiErr.message);
 
           // 2. Direct Supabase Fallback: query public.profiles
@@ -72,8 +84,8 @@ export function AuthProvider({ children }) {
               email: (await supabase.auth.getUser())?.data?.user?.email || ''
             };
 
-            // If hospital_staff, query public.hospital_staff for assigned hospital_id
-            if (profileRow.role === 'hospital_staff') {
+            // If facility staff (hospital_staff or mini_bank_staff), query public.hospital_staff
+            if (profileRow.role === 'hospital_staff' || profileRow.role === 'mini_bank_staff') {
               let assignedHospId = profileRow.hospital_id || null;
               let staffRole = 'staff';
 
@@ -214,11 +226,13 @@ export function AuthProvider({ children }) {
       } else if (newSession?.user) {
         setSession(newSession);
         setUser(newSession.user);
-        queueMicrotask(() => {
-          if (mounted) {
-            fetchProfileInternal(newSession.user.id);
-          }
-        });
+        if (event !== 'TOKEN_REFRESHED') {
+          queueMicrotask(() => {
+            if (mounted) {
+              fetchProfileInternal(newSession.user.id);
+            }
+          });
+        }
       }
     });
 
@@ -331,8 +345,9 @@ export function AuthProvider({ children }) {
   const role = profile?.role || null;
   const hospitalId = profile?.staff?.hospitalId || profile?.hospital_id || profile?.hospitalId || null;
   const isDonor = role === 'donor';
-  const isStaff = role === 'hospital_staff';
-  const isAdmin = role === 'admin';
+  const isStaff = role === 'hospital_staff' || role === 'mini_bank_staff';
+  const isMiniBankStaff = role === 'mini_bank_staff';
+  const isAdmin = role === 'admin' || role === 'central_admin';
   const isPendingStaff = role === 'pending_staff';
 
   // State flags
@@ -356,6 +371,7 @@ export function AuthProvider({ children }) {
     hospitalId,
     isDonor,
     isStaff,
+    isMiniBankStaff,
     isAdmin,
     isPendingStaff,
     needsDonorOnboarding,

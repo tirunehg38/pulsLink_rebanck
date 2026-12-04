@@ -17,6 +17,7 @@ import Navbar from './components/common/Navbar.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import LoadingSpinner from './components/common/LoadingSpinner.jsx';
 import AuthView from './views/AuthView.jsx';
+import LandingPage from './pages/LandingPage.jsx';
 import Login from './pages/Login.jsx';
 import Signup from './pages/Signup.jsx';
 import HospitalRegister from './pages/HospitalRegister.jsx';
@@ -205,7 +206,7 @@ function RootRedirect() {
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <LandingPage />;
   }
 
   if (isUnassignedStaff) {
@@ -221,11 +222,11 @@ function RootRedirect() {
     return <Navigate to="/donor/dashboard" replace />;
   }
 
-  if (role === 'hospital_staff') {
+  if (role === 'hospital_staff' || role === 'mini_bank_staff') {
     return <Navigate to="/hospital/dashboard" replace />;
   }
 
-  if (role === 'admin') {
+  if (role === 'admin' || role === 'central_admin') {
     return <Navigate to="/admin/dashboard" replace />;
   }
 
@@ -278,11 +279,11 @@ export default function App() {
         }
       />
 
-      {/* Protected Hospital Routes */}
+      {/* Protected Hospital & Mini Blood Bank Routes */}
       <Route
         path="/hospital/dashboard"
         element={
-          <ProtectedRoute allowedRoles={['hospital_staff', 'admin']}>
+          <ProtectedRoute allowedRoles={['hospital_staff', 'mini_bank_staff', 'admin', 'central_admin']}>
             <HospitalDashboard />
           </ProtectedRoute>
         }
@@ -290,40 +291,34 @@ export default function App() {
       <Route
         path="/hospital/*"
         element={
-          <ProtectedRoute allowedRoles={['hospital_staff', 'admin']}>
+          <ProtectedRoute allowedRoles={['hospital_staff', 'mini_bank_staff', 'admin', 'central_admin']}>
             <HospitalDashboard />
           </ProtectedRoute>
         }
       />
 
-      {/* Protected Admin Routes */}
+      {/* Protected Central Blood Bank / Admin Routes */}
       <Route
         path="/admin/dashboard"
         element={
-          <ProtectedRoute allowedRoles={['admin']}>
-            <DashboardLayout activeTab="admin-registry">
-              <AdminDashboard />
-            </DashboardLayout>
+          <ProtectedRoute allowedRoles={['admin', 'central_admin']}>
+            <AdminDashboard />
           </ProtectedRoute>
         }
       />
       <Route
         path="/admin/*"
         element={
-          <ProtectedRoute allowedRoles={['admin']}>
-            <DashboardLayout activeTab="admin-registry">
-              <AdminDashboard />
-            </DashboardLayout>
+          <ProtectedRoute allowedRoles={['admin', 'central_admin']}>
+            <AdminDashboard />
           </ProtectedRoute>
         }
       />
       <Route
         path="/admin"
         element={
-          <ProtectedRoute allowedRoles={['admin']}>
-            <DashboardLayout activeTab="admin-registry">
-              <AdminDashboard />
-            </DashboardLayout>
+          <ProtectedRoute allowedRoles={['admin', 'central_admin']}>
+            <AdminDashboard />
           </ProtectedRoute>
         }
       />
@@ -331,6 +326,7 @@ export default function App() {
       {/* ─────────────────────────────────────────────────────────────
           3. ROOT & CATCH-ALL ROUTE
          ───────────────────────────────────────────────────────────── */}
+      <Route path="/landing" element={<LandingPage />} />
       <Route path="/" element={<RootRedirect />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

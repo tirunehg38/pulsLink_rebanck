@@ -5,6 +5,8 @@ export const bloodTypes = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 export default function useHospitalOperations(hospitalId) {
   const [data, setData] = useState(null);
   const [inventory, setInventory] = useState(null);
+  const [byComponent, setByComponent] = useState(null);
+  const [unitsLedger, setUnitsLedger] = useState(null);
   const [hospitals, setHospitals] = useState([]);
   const [directoryAvailable, setDirectoryAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -18,15 +20,22 @@ export default function useHospitalOperations(hospitalId) {
     const results = await Promise.allSettled([
       api.get('/api/hospitals'),
       hospitalId ? api.get(`/api/hospitals/${hospitalId}/operations`) : Promise.resolve(null),
-      hospitalId ? api.get(`/api/hospitals/${hospitalId}/stock`) : Promise.resolve(null)
+      hospitalId ? api.get(`/api/hospitals/${hospitalId}/stock`) : Promise.resolve(null),
+      hospitalId ? api.get(`/api/hospitals/${hospitalId}/units`) : Promise.resolve(null)
     ]);
     if (sequenceId !== sequence.current) return;
     setDirectoryAvailable(results[0].status === 'fulfilled');
     if (results[0].status === 'fulfilled') setHospitals(results[0].value);
     if (results[1].status === 'fulfilled') setData(results[1].value);
-    if (results[2].status === 'fulfilled') setInventory({ hospitalId, values: results[2].value?.inventory || null });
-    setError(results.filter(result => result.status === 'rejected').map(result => result.reason.message).join(' '));
-    if (results.every(result => result.status === 'fulfilled')) setUpdatedAt(new Date().toISOString());
+    if (results[2].status === 'fulfilled') {
+      setInventory({ hospitalId, values: results[2].value?.inventory || null });
+      setByComponent({ hospitalId, values: results[2].value?.byComponent || {} });
+    }
+    if (results[3].status === 'fulfilled' && results[3].value) {
+      setUnitsLedger({ hospitalId, units: results[3].value.units || [], summary: results[3].value.summary || null });
+    }
+    setError(results.slice(0, 3).filter(result => result.status === 'rejected').map(result => result.reason.message).join(' '));
+    if (results.slice(0, 3).every(result => result.status === 'fulfilled')) setUpdatedAt(new Date().toISOString());
     setLoading(false);
   }, [hospitalId]);
   useEffect(() => {
@@ -46,5 +55,7 @@ export default function useHospitalOperations(hospitalId) {
   }
   const scopedData = data?.hospital.id === hospitalId ? data : null;
   const scopedInventory = inventory?.hospitalId === hospitalId ? inventory.values : null;
-  return { data: scopedData, inventory: scopedInventory, hospitals, directoryAvailable, loading, busy, error, notice, setNotice, updatedAt, reload, mutate };
+  const scopedByComponent = byComponent?.hospitalId === hospitalId ? byComponent.values : {};
+  const scopedUnitsLedger = unitsLedger?.hospitalId === hospitalId ? unitsLedger : { units: [], summary: null };
+  return { data: scopedData, inventory: scopedInventory, byComponent: scopedByComponent, unitsLedger: scopedUnitsLedger, hospitals, directoryAvailable, loading, busy, error, notice, setNotice, updatedAt, reload, mutate };
 }

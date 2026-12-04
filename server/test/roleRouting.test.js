@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { dashboardPath, loginDestination } from '../../client/src/lib/roleRouting.js';
 test('roles resolve to their own dashboards', () => {
   assert.equal(dashboardPath('admin'), '/admin');
+  assert.equal(dashboardPath('central_admin'), '/admin');
   assert.equal(dashboardPath('hospital_staff'), '/hospital');
+  assert.equal(dashboardPath('mini_bank_staff'), '/hospital');
   assert.equal(dashboardPath('donor'), '/donor');
   assert.equal(dashboardPath('other'), '/access-denied');
   assert.equal(dashboardPath('hospital_staff', { isUnassignedStaff: true }), '/access-denied');
+  assert.equal(dashboardPath('mini_bank_staff', { isUnassignedStaff: true }), '/access-denied');
   assert.equal(dashboardPath('donor', { needsDonorOnboarding: true }), '/onboarding/donor');
 });
 test('login restores only an authorized role-specific return URL', () => {

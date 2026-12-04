@@ -1,8 +1,17 @@
 import { supabaseAdmin } from '../config/supabaseAdmin.js';
 import { emitStockUpdated } from '../services/socketService.js';
+import { isFacilityStaffRole } from '../utils/roles.js';
 
 export const STANDARD_BLOOD_TYPES = Object.freeze([
   'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'
+]);
+
+export const BLOOD_COMPONENTS = Object.freeze([
+  'whole_blood',
+  'red_blood_cells',
+  'platelets',
+  'plasma',
+  'cryoprecipitate'
 ]);
 
 const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,14 +80,20 @@ export async function getHospitalStock(req, res) {
       'O+': 0,
       'O-': 0
     };
+    const byComponent = {};
 
     let lastUpdated = null;
 
     if (Array.isArray(records)) {
       for (const record of records) {
         const type = normalizeBloodType(record.blood_type);
+        const component = BLOOD_COMPONENTS.includes(record.blood_component) ? record.blood_component : 'whole_blood';
         if (type && Object.prototype.hasOwnProperty.call(inventory, type)) {
-          inventory[type] = record.units_available;
+          inventory[type] += Number(record.units_available || 0);
+          if (!byComponent[component]) {
+            byComponent[component] = { 'A+': 0, 'A-': 0, 'B+': 0, 'B-': 0, 'AB+': 0, 'AB-': 0, 'O+': 0, 'O-': 0 };
+          }
+          byComponent[component][type] += Number(record.units_available || 0);
         }
         if (record.last_updated) {
           if (!lastUpdated || new Date(record.last_updated) > new Date(lastUpdated)) {
@@ -91,6 +106,7 @@ export async function getHospitalStock(req, res) {
     return res.status(200).json({
       hospitalId,
       inventory,
+      byComponent,
       lastUpdated
     });
   } catch (error) {
@@ -110,8 +126,8 @@ export async function updateHospitalStock(req, res) {
     const hospitalId = req.params.id;
     validateUuid(hospitalId, 'Hospital ID');
 
-    // Role-based hospital ownership check
-    if (req.user?.role === 'hospital_staff' && req.user?.hospitalId !== hospitalId) {
+    // Role-based facility ownership check
+    if (isFacilityStaffRole(req.user?.role) && req.user?.hospitalId !== hospitalId) {
       return res.status(403).json({
         error: "Forbidden: You can only update your assigned hospital's inventory."
       });
@@ -165,46 +181,72 @@ export async function updateHospitalStock(req, res) {
     }
 
     const now = new Date().toISOString();
+    const hasExplicitComponent = itemsToProcess.some((i) => i.bloodComponent !== undefined);
 
     if (isBatch) {
-      // Deduplicate rows by blood_type (later entries override earlier ones)
       const map = new Map();
       for (const item of itemsToProcess) {
         const type = normalizeBloodType(item.bloodType);
-        map.set(type, {
+        const component = item.bloodComponent && BLOOD_COMPONENTS.includes(String(item.bloodComponent).trim().toLowerCase())
+          ? String(item.bloodComponent).trim().toLowerCase()
+          : 'whole_blood';
+        const key = `${type}:${component}`;
+        const row = {
           hospital_id: hospitalId,
           blood_type: type,
           units_available: item.unitsAvailable,
           last_updated: now
-        });
+        };
+        if (hasExplicitComponent) row.blood_component = component;
+        map.set(key, row);
       }
       const rows = Array.from(map.values());
 
-      const { data, error } = await supabaseAdmin
+      let { data, error } = await supabaseAdmin
         .from('blood_inventory')
-        .upsert(rows, { onConflict: 'hospital_id,blood_type' })
+        .upsert(rows, { onConflict: hasExplicitComponent ? 'hospital_id,blood_type,blood_component' : 'hospital_id,blood_type' })
         .select();
+
+      if (error && (error.code === '42P10' || error.code === '42703')) {
+        const altConflict = hasExplicitComponent ? 'hospital_id,blood_type' : 'hospital_id,blood_type,blood_component';
+        const altRows = rows.map((r) => (altConflict.includes('blood_component') ? { ...r, blood_component: r.blood_component || 'whole_blood' } : r));
+        const retry = await supabaseAdmin.from('blood_inventory').upsert(altRows, { onConflict: altConflict }).select();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error) throw error;
       emitStockUpdated(hospitalId, { updates: data });
       return res.status(200).json(data);
     } else {
       const type = normalizeBloodType(body.bloodType);
+      const component = body.bloodComponent && BLOOD_COMPONENTS.includes(String(body.bloodComponent).trim().toLowerCase())
+        ? String(body.bloodComponent).trim().toLowerCase()
+        : 'whole_blood';
       const row = {
         hospital_id: hospitalId,
         blood_type: type,
         units_available: body.unitsAvailable,
         last_updated: now
       };
+      if (hasExplicitComponent) row.blood_component = component;
 
-      const { data, error } = await supabaseAdmin
+      let { data, error } = await supabaseAdmin
         .from('blood_inventory')
-        .upsert(row, { onConflict: 'hospital_id,blood_type' })
+        .upsert(row, { onConflict: hasExplicitComponent ? 'hospital_id,blood_type,blood_component' : 'hospital_id,blood_type' })
         .select()
         .single();
 
+      if (error && (error.code === '42P10' || error.code === '42703')) {
+        const altConflict = hasExplicitComponent ? 'hospital_id,blood_type' : 'hospital_id,blood_type,blood_component';
+        const altRow = altConflict.includes('blood_component') ? { ...row, blood_component: row.blood_component || 'whole_blood' } : row;
+        const retry = await supabaseAdmin.from('blood_inventory').upsert(altRow, { onConflict: altConflict }).select().single();
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (error) throw error;
-      emitStockUpdated(hospitalId, { bloodType: type, unitsAvailable: body.unitsAvailable });
+      emitStockUpdated(hospitalId, { bloodType: type, bloodComponent: component, unitsAvailable: body.unitsAvailable });
       return res.status(200).json(data);
     }
   } catch (error) {
