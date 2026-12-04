@@ -224,13 +224,14 @@ export async function fetchEmergencyContextFromSupabase({
   if (candidateHospitalsList.length === 0) {
     const { data: allHospitals, error: allHospitalsError } = await supabaseAdmin
       .from('hospitals')
-      .select('id, name, location, verified')
+      .select('id, name, location, verified, status')
       .neq('id', hospitalId);
 
     if (allHospitalsError) throw allHospitalsError;
 
     if (Array.isArray(allHospitals)) {
       for (const h of allHospitals) {
+        if (h.status === 'suspended') continue;
         const coords = parseLocationCoordinates(h.location);
         let dist = 0;
         if (requestingCoords && coords) {
@@ -367,6 +368,7 @@ export async function fetchEmergencyContextFromSupabase({
 
   if (!donorsError && Array.isArray(donorsData)) {
     for (const d of donorsData) {
+      if (d.status === 'suspended') continue;
       const coords = parseLocationCoordinates(d.location);
       let dist = 0;
       if (requestingCoords && coords) {

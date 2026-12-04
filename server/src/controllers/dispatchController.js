@@ -1,6 +1,7 @@
 import { supabaseAdmin as db } from '../config/supabaseAdmin.js';
 import { compatibleBloodTypes } from '../services/bloodCompatibility.js';
 import { drainSmsQueue } from '../services/smsService.js';
+import { isFacilityStaffRole } from '../utils/roles.js';
 import {
   emitAlertCreated,
   emitAlertAccepted,
@@ -50,7 +51,7 @@ export async function createDispatch(req, res) {
   try {
     const { bloodType, unitsNeeded, urgency, notes } = req.body || {};
     const requestedBy = req.user.id;
-    if (req.user.role === 'hospital_staff' && !req.user.hospitalId) {
+    if (isFacilityStaffRole(req.user.role) && !req.user.hospitalId) {
       return res.status(403).json({ error: 'Forbidden: No hospital assigned.' });
     }
     const hospitalId = req.user.hospitalId || req.body?.hospitalId;
@@ -67,8 +68,11 @@ export async function createDispatch(req, res) {
       throw bad('notes must be at most 2000 characters.');
     }
 
-    const hospital = await result(db.from('hospitals').select('id,name').eq('id', hospitalId).maybeSingle());
+    const hospital = await result(db.from('hospitals').select('id,name,status').eq('id', hospitalId).maybeSingle());
     if (!hospital) return res.status(404).json({ error: 'Hospital not found.' });
+    if (hospital.status === 'suspended') {
+      return res.status(403).json({ error: 'Forbidden: This facility is currently suspended from operational dispatches.' });
+    }
 
     const stock = await result(db.rpc('check_inter_hospital_stock', {
       p_hospital_id: hospitalId, p_compatible_types: types, p_units_needed: unitsNeeded
@@ -303,7 +307,7 @@ export async function getAlerts(req, res) {
       .order('created_at', { ascending: false });
 
     // Role-based restrictions
-    if (req.user?.role === 'hospital_staff') {
+    if (isFacilityStaffRole(req.user?.role)) {
       const staffHospital = req.user.hospitalId;
       if (hospitalId && hospitalId !== staffHospital) {
         return res.status(403).json({ error: 'Forbidden: You can only view alerts for your assigned hospital.' });
@@ -366,7 +370,7 @@ export async function getAlertById(req, res) {
     if (!alert) return res.status(404).json({ error: 'Alert not found.' });
 
     // Enforce hospital ownership for staff
-    if (req.user?.role === 'hospital_staff' && req.user.hospitalId && alert.hospital_id !== req.user.hospitalId) {
+    if (isFacilityStaffRole(req.user?.role) && req.user.hospitalId && alert.hospital_id !== req.user.hospitalId) {
       return res.status(403).json({ error: 'Forbidden: You can only view alerts for your assigned hospital.' });
     }
 
@@ -427,7 +431,7 @@ export async function cancelAlert(req, res) {
 
     if (!alert) return res.status(404).json({ error: 'Alert not found.' });
 
-    if (req.user?.role === 'hospital_staff' && req.user.hospitalId !== alert.hospital_id) {
+    if (isFacilityStaffRole(req.user?.role) && req.user.hospitalId !== alert.hospital_id) {
       return res.status(403).json({ error: "Forbidden: You cannot cancel another hospital's alert." });
     }
 
@@ -490,7 +494,7 @@ export async function confirmDonation(req, res) {
 
     if (!alert) return res.status(404).json({ error: 'Alert not found.' });
 
-    if (req.user?.role === 'hospital_staff' && req.user.hospitalId !== alert.hospital_id) {
+    if (isFacilityStaffRole(req.user?.role) && req.user.hospitalId !== alert.hospital_id) {
       return res.status(403).json({ error: "Forbidden: You can only confirm donations for your hospital." });
     }
 
@@ -590,7 +594,7 @@ export async function markNoShow(req, res) {
 
     if (!alert) return res.status(404).json({ error: 'Alert not found.' });
 
-    if (req.user?.role === 'hospital_staff' && req.user.hospitalId !== alert.hospital_id) {
+    if (isFacilityStaffRole(req.user?.role) && req.user.hospitalId !== alert.hospital_id) {
       return res.status(403).json({ error: "Forbidden: You can only record no-shows for your hospital." });
     }
 

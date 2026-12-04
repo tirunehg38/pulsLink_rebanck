@@ -1,5 +1,6 @@
 import { supabaseAdmin as db } from '../config/supabaseClient.js';
 import { queryResult as result, validateId, badRequest } from '../routes/routeHelpers.js';
+import { parseLocationCoordinates, calculateHaversineDistanceMeters } from '../services/aiHospitalMatcher.js';
 
 export function portalFailure(res, error) {
   const status = error.status || ({ P0002: 404, '22023': 400, '23505': 409 }[error.code]) || 500;
@@ -26,8 +27,24 @@ export async function getPortalRecords(req, res) {
     const handled = new Set((responses || []).map(item => item.alert_id));
     const ids = [...new Set((invitations || []).map(item => item.alert_id))].filter(id => !handled.has(id));
     const alerts = ids.length ? await result(db.from('emergency_alerts').select('*, hospitals(name)').in('id', ids).in('status', ['pending', 'matching']).order('created_at', { ascending: false })) : [];
+    const voluntaryDonations = (appointments || [])
+      .filter(item => item.status === 'completed' && item.confirmed_at)
+      .map(item => ({
+        alert_id: item.id,
+        units_donated: item.units_donated || 1,
+        confirmed_at: item.confirmed_at,
+        kind: 'voluntary',
+        bag_code: item.bag_code || null,
+        emergency_alerts: {
+          blood_type: item.blood_type || donor.blood_type,
+          hospitals: item.hospitals || null
+        }
+      }));
+    const mergedDonations = [...(donations || []), ...voluntaryDonations].sort(
+      (a, b) => new Date(b.confirmed_at).getTime() - new Date(a.confirmed_at).getTime()
+    );
     const elapsed = donor.last_donation_date ? Math.floor((Date.now() - new Date(donor.last_donation_date).getTime()) / 86400000) : 90;
-    return res.json({ donor: { id: donor.id, blood_type: donor.blood_type, available: donor.available, sms_notifications_enabled: donor.sms_notifications_enabled, last_donation_date: donor.last_donation_date }, daysRemaining: Math.max(0, 90 - elapsed), appointments, screening: screenings?.[0] || null, preferences: preferences || { email_notifications: true, location_sharing: donor.location != null }, donations, alerts, accountRequest: requests });
+    return res.json({ donor: { id: donor.id, blood_type: donor.blood_type, available: donor.available, sms_notifications_enabled: donor.sms_notifications_enabled, last_donation_date: donor.last_donation_date }, daysRemaining: Math.max(0, 90 - elapsed), appointments, screening: screenings?.[0] || null, preferences: preferences || { email_notifications: true, location_sharing: donor.location != null }, donations: mergedDonations, alerts, accountRequest: requests });
   } catch (error) { return portalFailure(res, error); }
 }
 export async function saveAppointment(req, res) {
@@ -92,4 +109,113 @@ export async function declineAlert(req, res) {
     await result(db.from('donor_responses').upsert({ donor_id: donor.id, alert_id: req.params.id, response: 'declined', eta_minutes: 0, response_source: 'web' }, { onConflict: 'alert_id,donor_id', ignoreDuplicates: true }));
     return res.json({ success: true });
   } catch (error) { return portalFailure(res, error); }
+}
+
+/**
+ * GET /api/donors/me/nearest-centers
+ * Finds verified active Mini Blood Banks & Central Blood Bank (or all voluntary hubs)
+ * sorted nearest-first from the donor's GPS coordinates, with today's remaining slot capacity.
+ */
+export async function getNearestDonationCenters(req, res) {
+  try {
+    const donor = await donorFor(req);
+    const includeHospitals = req.query?.includeHospitals === 'true';
+    const qLat = req.query?.lat !== undefined ? parseFloat(req.query.lat) : null;
+    const qLng = req.query?.lng !== undefined ? parseFloat(req.query.lng) : null;
+
+    let origin = null;
+    if (Number.isFinite(qLat) && Number.isFinite(qLng)) {
+      origin = { latitude: qLat, longitude: qLng };
+    } else {
+      origin = parseLocationCoordinates(donor.location);
+    }
+
+    let hospitalsRows = [];
+    const { data, error } = await db
+      .from('hospitals')
+      .select('id, name, verified, status, facility_type, parent_facility_id, accepts_voluntary_donors, daily_donor_capacity, operating_hours, address, contact_phone, location')
+      .eq('verified', true);
+
+    if (error && error.code === '42703') {
+      const retry = await db.from('hospitals').select('id, name, verified, location').eq('verified', true);
+      hospitalsRows = (retry.data || []).map(h => ({
+        ...h,
+        status: 'active',
+        facility_type: 'hospital',
+        accepts_voluntary_donors: true,
+        daily_donor_capacity: 25
+      }));
+    } else if (error) {
+      throw error;
+    } else {
+      hospitalsRows = data || [];
+    }
+
+    const active = hospitalsRows.filter(h => (h.status || 'active') === 'active');
+    const filtered = includeHospitals
+      ? active
+      : active.filter(h => h.accepts_voluntary_donors || ['mini_blood_bank', 'central_blood_bank'].includes(h.facility_type));
+
+    // Count today's booked/checked-in appointments per facility
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const bookedTodayByHospital = {};
+    try {
+      const { data: todayAppts } = await db
+        .from('donor_appointments')
+        .select('hospital_id, scheduled_at, status')
+        .in('status', ['booked', 'checked_in']);
+      (todayAppts || []).forEach(a => {
+        if (String(a.scheduled_at || '').startsWith(todayPrefix)) {
+          bookedTodayByHospital[a.hospital_id] = (bookedTodayByHospital[a.hospital_id] || 0) + 1;
+        }
+      });
+    } catch {
+      // Non-blocking
+    }
+
+    const centers = filtered.map(h => {
+      const coords = parseLocationCoordinates(h.location);
+      const distanceMeters = origin && coords
+        ? calculateHaversineDistanceMeters(origin.latitude, origin.longitude, coords.latitude, coords.longitude)
+        : null;
+      const cap = Number(h.daily_donor_capacity || 0);
+      const bookedToday = bookedTodayByHospital[h.id] || 0;
+      const remainingSlotsToday = cap > 0 ? Math.max(0, cap - bookedToday) : null;
+
+      return {
+        id: h.id,
+        name: h.name,
+        verified: Boolean(h.verified),
+        facility_type: h.facility_type || 'hospital',
+        accepts_voluntary_donors: Boolean(h.accepts_voluntary_donors),
+        daily_donor_capacity: cap,
+        bookedToday,
+        remainingSlotsToday,
+        operating_hours: h.operating_hours || null,
+        address: h.address || null,
+        contact_phone: h.contact_phone || null,
+        latitude: coords?.latitude ?? null,
+        longitude: coords?.longitude ?? null,
+        distance_meters: distanceMeters,
+        distanceKm: distanceMeters !== null ? Number((distanceMeters / 1000).toFixed(1)) : null
+      };
+    });
+
+    centers.sort((a, b) => {
+      if (a.distance_meters !== null && b.distance_meters !== null) {
+        return a.distance_meters - b.distance_meters;
+      }
+      if (a.distance_meters !== null) return -1;
+      if (b.distance_meters !== null) return 1;
+      const rank = t => (t === 'mini_blood_bank' ? 0 : t === 'central_blood_bank' ? 1 : 2);
+      return rank(a.facility_type) - rank(b.facility_type) || a.name.localeCompare(b.name);
+    });
+
+    return res.status(200).json({
+      origin,
+      centers
+    });
+  } catch (error) {
+    return portalFailure(res, error);
+  }
 }

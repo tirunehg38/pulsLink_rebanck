@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authenticateUser, requireRole } from '../middleware/auth.js';
-import { getPortalRecords, saveAppointment, cancelAppointment, saveScreening, savePreferences, requestDeletion, declineAlert } from '../controllers/donorPortalController.js';
+import { getPortalRecords, saveAppointment, cancelAppointment, saveScreening, savePreferences, requestDeletion, declineAlert, getNearestDonationCenters } from '../controllers/donorPortalController.js';
 import {
   registerDonor,
   updateLocation,
@@ -18,6 +18,7 @@ donorRoutes.patch('/me/location', authenticateUser, requireRole('donor'), update
 donorRoutes.patch('/me/availability', authenticateUser, requireRole('donor'), toggleAvailability);
 donorRoutes.get('/me/history', authenticateUser, requireRole('donor'), getDonorHistoryAndCooldown);
 donorRoutes.get('/me/portal', authenticateUser, requireRole('donor'), getPortalRecords);
+donorRoutes.get('/me/nearest-centers', authenticateUser, requireRole('donor'), getNearestDonationCenters);
 donorRoutes.post('/me/appointments', authenticateUser, requireRole('donor'), saveAppointment);
 donorRoutes.patch('/me/appointments/:id', authenticateUser, requireRole('donor'), saveAppointment);
 donorRoutes.delete('/me/appointments/:id', authenticateUser, requireRole('donor'), cancelAppointment);

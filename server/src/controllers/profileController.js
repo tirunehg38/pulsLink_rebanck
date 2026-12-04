@@ -1,4 +1,5 @@
 import { supabaseAdmin as db } from '../config/supabaseAdmin.js';
+import { isAdminRole, isFacilityStaffRole } from '../utils/roles.js';
 
 const phoneRegex = /^\+[1-9][0-9]{7,14}$/;
 
@@ -38,7 +39,7 @@ export async function getProfile(req, res) {
     }
 
     // Check for pending staff invitations by verified email
-    if (req.user?.email && profile.role !== 'admin') {
+    if (req.user?.email && !isAdminRole(profile.role)) {
       try {
         const { data: inv } = await db
           .from('staff_invitations')
@@ -111,12 +112,15 @@ export async function getProfile(req, res) {
       }
     }
 
-    // Include hospital staff assignment if role is hospital_staff
-    if (profile.role === 'hospital_staff') {
+    // Include facility staff assignment for hospital_staff or mini_bank_staff
+    if (isFacilityStaffRole(profile.role)) {
       let hospitalId = profile.hospital_id || null;
       let staffRole = 'staff';
       let hospitalName = null;
       let verified = false;
+      let facilityType = profile.role === 'mini_bank_staff' ? 'mini_blood_bank' : 'hospital';
+      let parentFacilityId = null;
+      let acceptsVoluntaryDonors = facilityType === 'mini_blood_bank';
 
       // Query hospital_staff table directly (avoiding fragile PostgREST relational embedding)
       try {
@@ -134,18 +138,21 @@ export async function getProfile(req, res) {
         console.warn('[getProfile] hospital_staff query warning:', err.message);
       }
 
-      // If we have a hospitalId (from hospital_staff or profiles), look up hospital metadata
+      // If we have a hospitalId (from hospital_staff or profiles), look up facility metadata
       if (hospitalId) {
         try {
           const { data: hosp } = await db
             .from('hospitals')
-            .select('id, name, verified')
+            .select('id, name, verified, facility_type, parent_facility_id, accepts_voluntary_donors')
             .eq('id', hospitalId)
             .maybeSingle();
 
           if (hosp) {
             hospitalName = hosp.name;
             verified = hosp.verified ?? true;
+            facilityType = hosp.facility_type || facilityType;
+            parentFacilityId = hosp.parent_facility_id || null;
+            acceptsVoluntaryDonors = hosp.accepts_voluntary_donors ?? acceptsVoluntaryDonors;
           }
         } catch (err) {
           console.warn('[getProfile] hospitals lookup warning:', err.message);
@@ -154,10 +161,37 @@ export async function getProfile(req, res) {
         response.staff = {
           hospitalId,
           staffRole,
-          hospitalName: hospitalName || 'Assigned Hospital',
-          verified: verified ?? true
+          hospitalName: hospitalName || 'Assigned Facility',
+          verified: verified ?? true,
+          facilityType,
+          parentFacilityId,
+          acceptsVoluntaryDonors
         };
         response.hospital_id = hospitalId;
+      }
+    }
+
+    // Link Central Blood Bank facility context for admin / central_admin
+    if (isAdminRole(profile.role)) {
+      let centralId = profile.hospital_id || null;
+      try {
+        let query = db
+          .from('hospitals')
+          .select('id, name, verified, facility_type, accepts_voluntary_donors');
+        query = centralId ? query.eq('id', centralId) : query.eq('facility_type', 'central_blood_bank').limit(1);
+        const { data: centralBank } = await query.maybeSingle();
+        if (centralBank) {
+          response.hospital_id = centralBank.id;
+          response.centralFacility = {
+            id: centralBank.id,
+            name: centralBank.name,
+            facilityType: centralBank.facility_type || 'central_blood_bank',
+            verified: Boolean(centralBank.verified),
+            acceptsVoluntaryDonors: Boolean(centralBank.accepts_voluntary_donors)
+          };
+        }
+      } catch {
+        // Non-blocking fallback
       }
     }
 

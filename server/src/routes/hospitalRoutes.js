@@ -9,6 +9,20 @@ import {
   reserveHospitalStock
 } from '../controllers/hospitalStockController.js';
 import {
+  listBloodUnits,
+  intakeBloodUnit,
+  separateBloodUnit,
+  updateBloodUnitStatus,
+  sweepExpiredBloodUnits
+} from '../controllers/bloodUnitController.js';
+import {
+  getVoluntaryDonationDesk,
+  checkInVoluntaryAppointment,
+  reviewDonorScreening,
+  completeVoluntaryAppointment,
+  updateVoluntaryAppointmentOutcome
+} from '../controllers/voluntaryDonationController.js';
+import {
   getHospitals,
   getHospitalById,
   updateHospital
@@ -44,6 +58,20 @@ hospitalRoutes.put('/:id/stock', authenticateUser, requireRole('hospital_staff',
 // POST /api/hospitals/:id/stock/reserve and /api/hospitals/stock/reserve
 hospitalRoutes.post('/stock/reserve', authenticateUser, requireRole('hospital_staff', 'admin'), reserveHospitalStock);
 hospitalRoutes.post('/:id/stock/reserve', authenticateUser, requireRole('hospital_staff', 'admin'), reserveHospitalStock);
+
+// 1b. Cold-Chain Blood Bag / Batch Ledger & Component Separation
+hospitalRoutes.get('/:id/units', authenticateUser, requireRole('hospital_staff', 'admin'), listBloodUnits);
+hospitalRoutes.post('/:id/units', authenticateUser, requireRole('hospital_staff', 'admin'), intakeBloodUnit);
+hospitalRoutes.post('/:id/units/sweep-expired', authenticateUser, requireRole('hospital_staff', 'admin'), sweepExpiredBloodUnits);
+hospitalRoutes.post('/:id/units/:unitId/separate', authenticateUser, requireRole('hospital_staff', 'admin'), separateBloodUnit);
+hospitalRoutes.patch('/:id/units/:unitId/status', authenticateUser, requireRole('hospital_staff', 'admin'), updateBloodUnitStatus);
+
+// 1c. Voluntary Donor Check-In, Screening Review & Donation Completion Desk
+hospitalRoutes.get('/:id/voluntary-desk', authenticateUser, requireRole('hospital_staff', 'admin'), getVoluntaryDonationDesk);
+hospitalRoutes.post('/:id/appointments/:appointmentId/check-in', authenticateUser, requireRole('hospital_staff', 'admin'), checkInVoluntaryAppointment);
+hospitalRoutes.post('/:id/appointments/:appointmentId/complete', authenticateUser, requireRole('hospital_staff', 'admin'), completeVoluntaryAppointment);
+hospitalRoutes.post('/:id/appointments/:appointmentId/miss', authenticateUser, requireRole('hospital_staff', 'admin'), updateVoluntaryAppointmentOutcome);
+hospitalRoutes.post('/:id/screenings/:screeningId/review', authenticateUser, requireRole('hospital_staff', 'admin'), reviewDonorScreening);
 
 // 2. Hospital Directory Endpoints
 // GET /api/hospitals -> List hospitals (supports ?lat=&lng=&radius=&verified=)

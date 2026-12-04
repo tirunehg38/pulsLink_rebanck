@@ -3,6 +3,7 @@ import {
   evaluateHospitalDispatchWithAI,
   STANDARD_BLOOD_TYPES
 } from '../services/aiHospitalMatcher.js';
+import { isFacilityStaffRole } from '../utils/roles.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED_URGENCIES = Object.freeze(['low', 'medium', 'high', 'critical']);
@@ -41,9 +42,9 @@ export async function handleAiEmergencyMatch(req, res) {
       });
     }
 
-    // Role-based scoping: hospital_staff cannot query for a different hospital
+    // Role-based scoping: facility staff cannot query for a different facility
     if (
-      req.user?.role === 'hospital_staff' &&
+      isFacilityStaffRole(req.user?.role) &&
       req.user.hospitalId &&
       req.user.hospitalId !== hospitalId
     ) {

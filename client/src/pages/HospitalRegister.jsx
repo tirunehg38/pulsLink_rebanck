@@ -75,6 +75,11 @@ export default function HospitalRegister() {
   const navigate = useNavigate();
 
   // 1. Facility Details State
+  const [facilityType, setFacilityType] = useState('hospital'); // 'mini_blood_bank' | 'hospital'
+  const [parentFacilityId, setParentFacilityId] = useState('');
+  const [parentOptions, setParentOptions] = useState([]);
+  const [acceptsVoluntaryDonors, setAcceptsVoluntaryDonors] = useState(false);
+  const [dailyDonorCapacity, setDailyDonorCapacity] = useState(25);
   const [hospitalName, setHospitalName] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
   const [officialEmail, setOfficialEmail] = useState('');
@@ -95,6 +100,38 @@ export default function HospitalRegister() {
   // UI state
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  // Load verified parent branches (Central Blood Bank & Mini Blood Banks)
+  useEffect(() => {
+    let active = true;
+    async function loadBranches() {
+      try {
+        const list = await api.get('/api/hospitals?verified=true');
+        if (!active || !Array.isArray(list)) return;
+        const hubs = list.filter((h) => ['central_blood_bank', 'mini_blood_bank'].includes(h.facility_type));
+        setParentOptions(hubs);
+        const central = hubs.find((h) => h.facility_type === 'central_blood_bank') || hubs[0];
+        if (central && !parentFacilityId) {
+          setParentFacilityId(central.id);
+        }
+      } catch {
+        // Non-blocking if public directory is empty/offline
+      }
+    }
+    loadBranches();
+    return () => { active = false; };
+  }, []);
+
+  const handleFacilityTypeChange = (nextType) => {
+    setFacilityType(nextType);
+    if (nextType === 'mini_blood_bank') {
+      setAcceptsVoluntaryDonors(true);
+      const central = parentOptions.find((h) => h.facility_type === 'central_blood_bank');
+      if (central) setParentFacilityId(central.id);
+    } else {
+      setAcceptsVoluntaryDonors(false);
+    }
+  };
 
   // Capture device GPS
   const handleCaptureGps = useCallback(() => {
@@ -172,6 +209,10 @@ export default function HospitalRegister() {
     try {
       const payload = {
         hospitalName: hospitalName.trim(),
+        facilityType,
+        parentFacilityId: parentFacilityId || null,
+        acceptsVoluntaryDonors,
+        dailyDonorCapacity: acceptsVoluntaryDonors ? Number(dailyDonorCapacity) || 25 : 0,
         licenseNumber: licenseNumber.trim(),
         officialEmail: officialEmail.trim(),
         phone: phone.trim(),
@@ -264,7 +305,87 @@ export default function HospitalRegister() {
                 <span className="w-5 h-5 rounded-full bg-[#DC2626] text-white flex items-center justify-center text-[10px]">
                   1
                 </span>
-                Facility Details & Accreditation
+                Facility Classification, Branch & Accreditation
+              </div>
+
+              {/* Facility Type Selector */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleFacilityTypeChange('hospital')}
+                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    facilityType === 'hospital'
+                      ? 'bg-blue-950/50 border-[#3B82F6] ring-1 ring-[#3B82F6]'
+                      : 'bg-[#090D16] border-[#1F2937] hover:border-gray-700'
+                  }`}
+                >
+                  <div className="text-xs font-bold text-white">Hospital / Transfusion Clinic</div>
+                  <div className="text-[11px] text-[#9CA3AF] mt-1">
+                    Connects to a Mini Blood Bank or Central Blood Bank for blood supply & emergency dispatch.
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleFacilityTypeChange('mini_blood_bank')}
+                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    facilityType === 'mini_blood_bank'
+                      ? 'bg-red-950/40 border-[#DC2626] ring-1 ring-[#DC2626]'
+                      : 'bg-[#090D16] border-[#1F2937] hover:border-gray-700'
+                  }`}
+                >
+                  <div className="text-xs font-bold text-white">Mini Blood Bank Branch</div>
+                  <div className="text-[11px] text-[#9CA3AF] mt-1">
+                    Regional collection & distribution sub-center under Central Blood Bank; accepts nearby voluntary donors.
+                  </div>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                    Parent Branch (Central / Mini Blood Bank)
+                  </label>
+                  <select
+                    value={parentFacilityId}
+                    onChange={(e) => setParentFacilityId(e.target.value)}
+                    className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#3B82F6] text-white text-xs rounded-xl px-3.5 py-2.5 outline-none"
+                  >
+                    <option value="">Auto-assign to Central Blood Bank</option>
+                    {parentOptions
+                      .filter((h) => facilityType === 'hospital' || h.facility_type === 'central_blood_bank')
+                      .map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {h.name} ({h.facility_type === 'central_blood_bank' ? 'Central Bank' : 'Mini Blood Bank'})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col justify-end gap-2 bg-[#090D16] border border-[#1F2937] rounded-xl px-3.5 py-2.5">
+                  <label className="flex items-center justify-between gap-2 text-xs text-gray-200 cursor-pointer">
+                    <span>Accepts Voluntary Donors</span>
+                    <input
+                      type="checkbox"
+                      checked={acceptsVoluntaryDonors}
+                      onChange={(e) => setAcceptsVoluntaryDonors(e.target.checked)}
+                      className="accent-[#DC2626] w-4 h-4"
+                    />
+                  </label>
+                  {acceptsVoluntaryDonors && (
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#9CA3AF]">
+                      <span>Daily Donor Slot Capacity:</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={500}
+                        value={dailyDonorCapacity}
+                        onChange={(e) => setDailyDonorCapacity(e.target.value)}
+                        className="w-20 bg-[#111827] border border-[#1F2937] rounded-lg px-2 py-1 text-white text-xs text-right"
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { bloodTypes } from './useHospitalOperations.js';
-export default function HospitalDialogs({ dialog, onClose, hospitalId, hospitalName, busy, mutate, notice }) {
+export default function HospitalDialogs({ dialog, onClose, hospitalId, hospitalName, busy, mutate, notice, onCreated }) {
   const [bloodType, setBloodType] = useState(dialog.bloodType || 'O-');
   const [units, setUnits] = useState(1);
   const [urgency, setUrgency] = useState('critical');
@@ -15,7 +15,11 @@ export default function HospitalDialogs({ dialog, onClose, hospitalId, hospitalN
     event.preventDefault();
     let action, message;
     if (dialog.kind === 'create') {
-      action = () => api.post('/api/alerts', { hospitalId, bloodType, unitsNeeded: units, urgency, notes });
+      action = async () => {
+        const result = await api.post('/api/alerts', { hospitalId, bloodType, unitsNeeded: units, urgency, notes });
+        onCreated?.(result);
+        return result;
+      };
       message = 'Emergency dispatch processed. See the dispatch list for its current status.';
     } else if (dialog.kind === 'verify') {
       action = () => api.post(`/api/alerts/${response.alert_id}/confirm-donation`, { donorId: response.donor_id, unitsDonated: units });

@@ -67,6 +67,50 @@ if (!isSecretKey && !isServiceRoleJwt) {
   );
 }
 
+const RETRYABLE_NETWORK_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_SOCKET'
+]);
+
+function isTransientNetworkError(error) {
+  if (!error) return false;
+  const code = error.code || error.cause?.code;
+  if (code && RETRYABLE_NETWORK_CODES.has(code)) return true;
+  if (Array.isArray(error.cause?.errors)) {
+    return error.cause.errors.some((entry) => RETRYABLE_NETWORK_CODES.has(entry?.code));
+  }
+  return error.name === 'TypeError' && /fetch failed/i.test(error.message || '');
+}
+
+/**
+ * Retries idempotent read requests on transient TCP/DNS errors (e.g. intermittent ECONNREFUSED).
+ */
+export async function resilientFetch(input, init = {}) {
+  const method = (init?.method || input?.method || 'GET').toUpperCase();
+  const canRetry = process.env.NODE_ENV !== 'test' && (method === 'GET' || method === 'HEAD');
+  const maxAttempts = canRetry ? 3 : 1;
+
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fetch(input, init);
+    } catch (error) {
+      lastError = error;
+      if (attempt >= maxAttempts || !isTransientNetworkError(error)) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, attempt * 150));
+    }
+  }
+  throw lastError;
+}
+
 // Create Supabase admin client
 const supabaseAdmin = createClient(
   supabaseUrl,
@@ -76,6 +120,9 @@ const supabaseAdmin = createClient(
       autoRefreshToken: false,
       persistSession: false,
       detectSessionInUrl: false
+    },
+    global: {
+      fetch: resilientFetch
     }
   }
 );
