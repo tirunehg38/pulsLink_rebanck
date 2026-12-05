@@ -9,7 +9,7 @@ export async function getHospitalOperations(req, res) {
     if (!hospital) return res.status(404).json({ error: 'Hospital not found.' });
     const [alerts, responses] = await Promise.all([
       queryResult(db.from('emergency_alerts').select('*').eq('hospital_id', req.params.id).order('created_at', { ascending: false })),
-      queryResult(db.from('donor_responses').select('id, alert_id, donor_id, eta_minutes, donation_status, units_donated, confirmed_at, created_at, emergency_alerts!inner(hospital_id, blood_type), donors(id, blood_type, profiles(full_name, phone_number))').eq('emergency_alerts.hospital_id', req.params.id).eq('response', 'accepted').order('created_at', { ascending: false }))
+      queryResult(db.from('donor_responses').select('id, alert_id, donor_id, eta_minutes, donation_status, units_donated, confirmed_at, created_at, emergency_alerts!inner(hospital_id, blood_type), donors(id, blood_type, profiles!donors_profile_id_fkey(full_name, phone_number))').eq('emergency_alerts.hospital_id', req.params.id).eq('response', 'accepted').order('created_at', { ascending: false }))
     ]);
     return res.json({ hospital, alerts: alerts || [], responses: responses || [] });
   } catch (error) {

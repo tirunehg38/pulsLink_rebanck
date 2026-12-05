@@ -5,7 +5,7 @@
 
 import { supabase } from './supabase.js';
 
-const BASE_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:5000';
+const BASE_URL = (import.meta.env.VITE_SERVER_URL || 'http://localhost:5000').trim().replace(/\/+$/, '');
 const EXPIRY_REFRESH_BUFFER_MS = 30 * 1000;
 
 let refreshPromise = null;

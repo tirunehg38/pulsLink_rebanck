@@ -355,7 +355,7 @@ export async function fetchEmergencyContextFromSupabase({
       last_donation_date,
       location,
       sms_notifications_enabled,
-      profiles (
+      profiles!donors_profile_id_fkey (
         id,
         full_name,
         phone_number,

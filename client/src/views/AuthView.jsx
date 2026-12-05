@@ -130,7 +130,7 @@ export default function AuthView({ initialMode = 'login' }) {
         // Immediate session
         navigate('/onboarding/donor', { replace: true });
       }
-    } catch {
+    } catch (err) {
       setError(err.message || 'Registration failed. Please check your credentials.');
     } finally {
       setLoading(false);
@@ -166,7 +166,7 @@ export default function AuthView({ initialMode = 'login' }) {
           return prev - 1;
         });
       }, 1000);
-    } catch {
+    } catch (err) {
       setError(err.message || 'Failed to resend confirmation email.');
     } finally {
       setLoading(false);
@@ -225,7 +225,7 @@ export default function AuthView({ initialMode = 'login' }) {
         const targetRole = userProfile?.role || 'donor';
         navigate(getDefaultPath(targetRole), { replace: true });
       }, 1500);
-    } catch {
+    } catch (err) {
       setError(err.message || 'Failed to update password. Your recovery link may have expired.');
     } finally {
       setLoading(false);

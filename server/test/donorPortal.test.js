@@ -40,7 +40,9 @@ test('Donor portal ownership and validation', async t => {
       assert.ok(calls.filter(call => call.table === table).every(call => call.filters.some(([key,value]) => key === 'donor_id' && value === donorId)), table);
     }
     assert.ok(calls.find(call => call.table === 'emergency_alerts').filters.some(([key,value]) => key === 'id' && value.includes(alertId)));
+    assert.ok(calls.find(call => call.table === 'emergency_alerts').fields.includes('hospitals!emergency_alerts_hospital_id_fkey(name)'));
     assert.ok(calls.find(call => call.table === 'donor_responses' && call.fields.includes('confirmed_at')).filters.some(([key,value]) => key === 'donation_status' && value === 'confirmed'));
+    assert.ok(calls.find(call => call.table === 'donor_responses' && call.fields.includes('confirmed_at')).fields.includes('hospitals!emergency_alerts_hospital_id_fkey(name)'));
   });
   await t.test('screening rejects incomplete answers and missing consent', async () => {
     assert.throws(() => validateScreening({ chronicIllness: false }, true));
@@ -56,6 +58,9 @@ test('Donor portal ownership and validation', async t => {
     db.rpc = async (name, body) => { params = body; return { data: null, error: { code: '23505' } }; };
     const res = response(); await saveAppointment({ user: { id: profileId }, params: {}, body: { hospitalId, scheduledAt: new Date(Date.now() + 86400000).toISOString(), profile_id: 'other-user' } }, res);
     assert.equal(res.statusCode, 409); assert.equal(params.p_profile_id, profileId);
+    db.rpc = async () => ({ data: null, error: { code: 'P0003', message: 'Selected blood bank has reached its daily donor capacity for that date' } });
+    const full = response(); await saveAppointment({ user: { id: profileId }, params: {}, body: { hospitalId, scheduledAt: new Date(Date.now() + 86400000).toISOString() } }, full);
+    assert.equal(full.statusCode, 409); assert.match(full.body.error, /daily donor capacity/i);
     const invalid = response(); await saveAppointment({ user: { id: profileId }, params: {}, body: { hospitalId, scheduledAt: '2000-01-01' } }, invalid);
     assert.equal(invalid.statusCode, 400);
   });

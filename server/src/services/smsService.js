@@ -62,7 +62,7 @@ function pauseQueue(error) {
   retryAt = Date.now() + delay;
   if (isConnectionError(error)) {
     const causeErr = error?.cause?.errors?.[0] || error?.cause;
-    const reason = causeErr?.message || causeErr?.code || error?.message || error?.code || 'Connection failed';
+    const reason = causeErr?.message || causeErr?.code || error?.details || error?.message || error?.code || 'Connection failed';
     console.warn(`[SMS Queue] Network/Database connection unavailable. Retrying in ${delay / 1000}s...`, { reason });
   } else {
     const reason = error?.message || error?.code || 'Query failed';

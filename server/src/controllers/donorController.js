@@ -239,7 +239,7 @@ export async function getDonorHistoryAndCooldown(req, res) {
         emergency_alerts (
           id,
           created_at,
-          hospitals (
+          hospitals!emergency_alerts_hospital_id_fkey (
             name
           )
         )

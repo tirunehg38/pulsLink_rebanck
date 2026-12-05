@@ -263,7 +263,7 @@ export async function getDashboardStats(req, res) {
     try {
       const { data: recData } = await db
         .from('emergency_alerts')
-        .select('id, hospital_id, blood_type, units_needed, units_fulfilled, urgency, status, created_at, hospitals(name)')
+        .select('id, hospital_id, blood_type, units_needed, units_fulfilled, urgency, status, created_at, hospitals!emergency_alerts_hospital_id_fkey(name)')
         .order('created_at', { ascending: false })
         .limit(5);
       if (Array.isArray(recData)) {
@@ -995,7 +995,10 @@ export async function inviteStaff(req, res) {
     let inviteUser = null;
     try {
       if (db.auth?.admin?.inviteUserByEmail) {
-        const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+        const clientOrigin = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
+          .split(',')[0]
+          .trim()
+          .replace(/\/+$/, '') || 'http://localhost:5173';
         const { data: inviteData, error: inviteError } = await db.auth.admin.inviteUserByEmail(cleanEmail, {
           redirectTo: `${clientOrigin}/auth/callback`,
           data: {
@@ -1070,7 +1073,7 @@ export async function listDonors(req, res) {
       medical_verified_at,
       last_donation_date,
       created_at,
-      profiles (
+      profiles!donors_profile_id_fkey (
         id,
         full_name,
         phone_number
@@ -1107,7 +1110,7 @@ export async function listDonors(req, res) {
         available,
         last_donation_date,
         created_at,
-        profiles (
+        profiles!donors_profile_id_fkey (
           id,
           full_name,
           phone_number
@@ -1369,7 +1372,7 @@ export async function listAlerts(req, res) {
           status,
           notes,
           created_at,
-          hospitals (
+          hospitals!emergency_alerts_hospital_id_fkey (
             id,
             name
           )
@@ -1414,7 +1417,7 @@ export async function listAlerts(req, res) {
           donors (
             id,
             blood_type,
-            profiles (
+            profiles!donors_profile_id_fkey (
               full_name,
               phone_number
             )
@@ -1613,8 +1616,8 @@ export async function globalSearch(req, res) {
     const [hospRes, staffRes, donorRes, alertRes] = await Promise.all([
       db.from('hospitals').select('id, name, license_number, verified, facility_type').or(`name.ilike.${term},license_number.ilike.${term}`).limit(5),
       db.from('profiles').select('id, full_name, phone_number, role, hospital_id').in('role', ['hospital_staff', 'mini_bank_staff', 'pending_staff']).or(`full_name.ilike.${term},phone_number.ilike.${term}`).limit(5),
-      db.from('donors').select('id, blood_type, available, profiles(full_name, phone_number)').or(`blood_type.ilike.${term}`).limit(5),
-      db.from('emergency_alerts').select('id, blood_type, urgency, status, hospital_id, hospitals(name)').or(`blood_type.ilike.${term}`).limit(5)
+      db.from('donors').select('id, blood_type, available, profiles!donors_profile_id_fkey(full_name, phone_number)').or(`blood_type.ilike.${term}`).limit(5),
+      db.from('emergency_alerts').select('id, blood_type, urgency, status, hospital_id, hospitals!emergency_alerts_hospital_id_fkey(name)').or(`blood_type.ilike.${term}`).limit(5)
     ]);
 
     const hospitals = (hospRes.data || []).map(h => ({ ...h, status: h.status || 'active' }));

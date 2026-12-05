@@ -15,11 +15,20 @@ import cors from 'cors';
 import http from 'node:http';
 import { Server } from 'socket.io';
 
-const app = express();
-const server = http.createServer(app);
-const origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+export function parseAllowedOrigins(rawOrigin = process.env.CLIENT_ORIGIN) {
+  const entries = String(rawOrigin || 'http://localhost:5173')
+    .split(',')
+    .map((entry) => entry.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  return entries.length ? entries : ['http://localhost:5173'];
+}
 
-app.use(cors({ origin }));
+const app = express();
+app.set('trust proxy', 1);
+const server = http.createServer(app);
+const allowedOrigins = parseAllowedOrigins();
+
+app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json({ limit: '16kb' }));
 app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 
@@ -36,10 +45,10 @@ app.use((error, _req, res, _next) => {
 });
 
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok' });
+  res.json({ status: 'ok', uptime: Math.round(process.uptime()) });
 });
 
-const io = new Server(server, { cors: { origin } });
+const io = new Server(server, { cors: { origin: allowedOrigins, credentials: true } });
 initSocket(io);
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
