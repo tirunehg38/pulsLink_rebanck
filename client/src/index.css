@@ -30,6 +30,7 @@
   color-scheme: dark;
   background-color: #090D16;
   color: #F3F4F6;
+  scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -156,4 +157,55 @@
     transform: translateY(24px) scale(0.7);
     opacity: 0;
   }
+}
+
+@keyframes pl-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pl-page-enter {
+  animation: pl-page-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pl-modal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.pl-modal-pop {
+  animation: pl-modal-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pl-shimmer-slide {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.pl-shimmer-light {
+  background: linear-gradient(90deg, #e8effa 25%, #f6f9ff 50%, #e8effa 75%);
+  background-size: 200% 100%;
+  animation: pl-shimmer-slide 1.5s infinite linear;
+}
+
+.pl-shimmer-dark {
+  background: linear-gradient(90deg, #162033 25%, #1e2b45 50%, #162033 75%);
+  background-size: 200% 100%;
+  animation: pl-shimmer-slide 1.5s infinite linear;
 }

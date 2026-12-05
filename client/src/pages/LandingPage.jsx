@@ -7,17 +7,13 @@ import {
   Brain,
   Building2,
   Check,
-  ChevronDown,
   Droplet,
   Eye,
   FileText,
   Heart,
   Landmark,
-  LogIn,
   Mail,
   MapPin,
-  Menu,
-  Moon,
   Phone,
   Play,
   Plus,
@@ -25,10 +21,14 @@ import {
   Rocket,
   Shield,
   ShieldCheck,
-  Sun,
   Users,
   X
 } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { dashboardPath } from '../lib/roleRouting.js';
+import PublicNavbar from '../components/common/PublicNavbar.jsx';
+import { RevealOnScroll } from '../components/common/InteractiveUI.jsx';
 import HeroBloodHologram from '../components/landing/HeroBloodHologram.jsx';
 import HeroDashboardMockup from '../components/landing/HeroDashboardMockup.jsx';
 import WatchDemoModal from '../components/landing/WatchDemoModal.jsx';
@@ -79,18 +79,6 @@ const TRUST_PARTNERS = [
   { name: 'Amhara Health', sub: 'Bureau', type: 'bureau' }
 ];
 
-const FEATURES_MENU = [
-  { title: 'Real-Time Dispatch', desc: '15 km spatial donor & hospital matching', modal: 'signup' },
-  { title: 'AI Demand Prediction', desc: '7 & 14-day regional shortage intelligence', modal: 'signup' },
-  { title: 'Cold-Chain Inventory', desc: 'Component separation & FIFO bag tracking', to: '/register-hospital' }
-];
-
-const RESOURCES_MENU = [
-  { title: 'Donor Registration', desc: 'Join Ethiopia’s voluntary donor network', modal: 'signup' },
-  { title: 'Facility Onboarding', desc: 'Connect a Hospital or Mini Blood Bank', to: '/register-hospital' },
-  { title: 'Member Sign In', desc: 'Access your clinical or donor portal', modal: 'signin' }
-];
-
 const FOOTER_INFO = {
   docs: {
     title: 'PulseLink Platform Documentation',
@@ -113,10 +101,9 @@ const FOOTER_INFO = {
 export default function LandingPage({ initialAuthModal = null }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [darkMode, setDarkMode] = useState(false);
+  const { darkMode } = useTheme();
+  const { user, role, needsDonorOnboarding, isUnassignedStaff } = useAuth();
   const [activeNav, setActiveNav] = useState('Home');
-  const [openDropdown, setOpenDropdown] = useState(null);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState(initialAuthModal);
   const [footerModal, setFooterModal] = useState(null);
@@ -126,11 +113,22 @@ export default function LandingPage({ initialAuthModal = null }) {
   const animatedOnceRef = useRef(false);
 
   const openAuthModal = (targetMode = 'signin') => {
+    if (user && role) {
+      navigate(dashboardPath(role, { needsDonorOnboarding, isUnassignedStaff }));
+      return;
+    }
     setDemoOpen(false);
-    setOpenDropdown(null);
-    setMobileNavOpen(false);
     setAuthModalMode(targetMode);
   };
+
+  useEffect(() => {
+    const hashId = location.hash?.replace(/^#/, '');
+    if (!hashId) return;
+    const target = document.getElementById(hashId);
+    if (target) {
+      setTimeout(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    }
+  }, [location.hash]);
 
   const closeAuthModal = () => {
     setAuthModalMode(null);
@@ -169,8 +167,6 @@ export default function LandingPage({ initialAuthModal = null }) {
 
   const scrollToSection = (id, navName) => {
     setActiveNav(navName);
-    setOpenDropdown(null);
-    setMobileNavOpen(false);
     const target = document.getElementById(id);
     if (target) {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -192,270 +188,13 @@ export default function LandingPage({ initialAuthModal = null }) {
       className={`min-h-screen w-full overflow-x-hidden transition-colors duration-300 ${
         darkMode ? 'bg-[#090D16] text-slate-100' : 'bg-white text-slate-900'
       }`}
-      onClick={() => openDropdown && setOpenDropdown(null)}
     >
-      {/* Fixed High-Contrast Navbar (kept outside blurred wrapper so fixed positioning stays pinned on scroll) */}
-      <header
-        className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 backdrop-blur-xl border-b ${
-          darkMode
-            ? 'bg-[#090D16]/90 border-slate-800/80 shadow-[0_6px_24px_rgba(0,0,0,0.45)]'
-            : 'bg-white/92 border-slate-200/80 shadow-[0_6px_24px_rgba(15,23,42,0.06)]'
-        } ${isBlurred ? 'blur-[6px] brightness-95 pointer-events-none select-none' : ''}`}
-      >
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 h-[68px] flex items-center justify-between gap-4">
-          {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-2.5 group shrink-0">
-            <div className="relative w-9 h-9 flex items-center justify-center">
-              <svg viewBox="0 0 36 44" className="w-9 h-9 drop-shadow-md group-hover:scale-105 transition-transform">
-                <defs>
-                  <linearGradient id="navDropGrad" x1="20%" y1="0%" x2="80%" y2="100%">
-                    <stop offset="0%" stopColor="#FF3B4E" />
-                    <stop offset="55%" stopColor="#DC2626" />
-                    <stop offset="100%" stopColor="#880E1B" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M18 2 C18 2 4 18 4 28 C4 35.7 10.3 42 18 42 C25.7 42 32 35.7 32 28 C32 18 18 2 18 2 Z"
-                  fill="url(#navDropGrad)"
-                />
-                <polyline
-                  points="8,28 13,28 15.5,22 18.5,33 21,25 23,28 28,28"
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-            <span className="text-xl sm:text-2xl font-extrabold tracking-tight">
-              <span className={darkMode ? 'text-white' : 'text-[#0F172A]'}>Pulse</span>
-              <span className="text-[#1D63FF]">Link</span>
-            </span>
-          </Link>
-
-          {/* Center Navigation Links (High-Contrast Daylight + Dark Mode) */}
-          <nav className="hidden lg:flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => scrollToSection('home', 'Home')}
-              className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all cursor-pointer ${
-                activeNav === 'Home'
-                  ? 'bg-[#1D63FF] text-white shadow-md shadow-blue-500/25'
-                  : darkMode
-                    ? 'text-slate-200 hover:text-white hover:bg-slate-800/70'
-                    : 'text-slate-800 hover:text-[#1D63FF] hover:bg-blue-50/80'
-              }`}
-            >
-              Home
-            </button>
-
-            <button
-              type="button"
-              onClick={() => scrollToSection('vision', 'About')}
-              className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
-                activeNav === 'About'
-                  ? 'bg-[#1D63FF] text-white shadow-md shadow-blue-500/25'
-                  : darkMode
-                    ? 'text-slate-200 hover:text-white hover:bg-slate-800/70'
-                    : 'text-slate-800 hover:text-[#1D63FF] hover:bg-blue-50/80'
-              }`}
-            >
-              About
-            </button>
-
-            {/* Features Dropdown */}
-            <div className="relative" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                onClick={() => setOpenDropdown(openDropdown === 'features' ? null : 'features')}
-                className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
-                  darkMode
-                    ? 'text-slate-200 hover:text-white hover:bg-slate-800/70'
-                    : 'text-slate-800 hover:text-[#1D63FF] hover:bg-blue-50/80'
-                }`}
-              >
-                <span>Features</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-80" />
-              </button>
-              {openDropdown === 'features' && (
-                <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-white text-slate-900 shadow-2xl border border-slate-200/90 p-2 z-50">
-                  {FEATURES_MENU.map((item) => (
-                    item.modal ? (
-                      <button
-                        key={item.title}
-                        type="button"
-                        onClick={() => openAuthModal(item.modal)}
-                        className="block w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-blue-50/80 transition-colors cursor-pointer"
-                      >
-                        <div className="text-xs font-bold text-slate-900">{item.title}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">{item.desc}</div>
-                      </button>
-                    ) : (
-                      <Link
-                        key={item.title}
-                        to={item.to}
-                        className="block px-3.5 py-2.5 rounded-xl hover:bg-blue-50/80 transition-colors"
-                      >
-                        <div className="text-xs font-bold text-slate-900">{item.title}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">{item.desc}</div>
-                      </Link>
-                    )
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => scrollToSection('partners', 'Projects')}
-              className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
-                activeNav === 'Projects'
-                  ? 'bg-[#1D63FF] text-white shadow-md shadow-blue-500/25'
-                  : darkMode
-                    ? 'text-slate-200 hover:text-white hover:bg-slate-800/70'
-                    : 'text-slate-800 hover:text-[#1D63FF] hover:bg-blue-50/80'
-              }`}
-            >
-              Projects
-            </button>
-
-            {/* Resources Dropdown */}
-            <div className="relative" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                onClick={() => setOpenDropdown(openDropdown === 'resources' ? null : 'resources')}
-                className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
-                  darkMode
-                    ? 'text-slate-200 hover:text-white hover:bg-slate-800/70'
-                    : 'text-slate-800 hover:text-[#1D63FF] hover:bg-blue-50/80'
-                }`}
-              >
-                <span>Resources</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-80" />
-              </button>
-              {openDropdown === 'resources' && (
-                <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-white text-slate-900 shadow-2xl border border-slate-200/90 p-2 z-50">
-                  {RESOURCES_MENU.map((item) => (
-                    item.modal ? (
-                      <button
-                        key={item.title}
-                        type="button"
-                        onClick={() => openAuthModal(item.modal)}
-                        className="block w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-blue-50/80 transition-colors cursor-pointer"
-                      >
-                        <div className="text-xs font-bold text-slate-900">{item.title}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">{item.desc}</div>
-                      </button>
-                    ) : (
-                      <Link
-                        key={item.title}
-                        to={item.to}
-                        className="block px-3.5 py-2.5 rounded-xl hover:bg-blue-50/80 transition-colors"
-                      >
-                        <div className="text-xs font-bold text-slate-900">{item.title}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">{item.desc}</div>
-                      </Link>
-                    )
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => scrollToSection('site-footer', 'Contact')}
-              className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
-                activeNav === 'Contact'
-                  ? 'bg-[#1D63FF] text-white shadow-md shadow-blue-500/25'
-                  : darkMode
-                    ? 'text-slate-200 hover:text-white hover:bg-slate-800/70'
-                    : 'text-slate-800 hover:text-[#1D63FF] hover:bg-blue-50/80'
-              }`}
-            >
-              Contact
-            </button>
-          </nav>
-
-          {/* Right Controls: Theme Toggle + Login Button */}
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setDarkMode((prev) => !prev)}
-              aria-label="Toggle color theme"
-              className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors shadow-xs cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-sky-300'
-                  : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-amber-500'
-              }`}
-            >
-              {darkMode ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openAuthModal('signin')}
-              className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 text-white text-sm font-semibold shadow-md shadow-blue-500/25 transition-all cursor-pointer"
-            >
-              <span>Login</span>
-              <LogIn className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen((prev) => !prev)}
-              aria-label="Toggle navigation menu"
-              className={`lg:hidden w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-700 text-white'
-                  : 'bg-slate-100 border-slate-200 text-slate-800'
-              }`}
-            >
-              {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Menu Drawer */}
-        {mobileNavOpen && (
-          <div className="lg:hidden mx-4 mb-3 rounded-2xl bg-white/98 backdrop-blur-xl text-slate-900 shadow-2xl border border-slate-200 p-4 space-y-2">
-            <button
-              type="button"
-              onClick={() => scrollToSection('home', 'Home')}
-              className="block w-full text-left px-3 py-2 rounded-xl font-semibold text-sm bg-blue-50 text-[#1D63FF]"
-            >
-              Home
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToSection('vision', 'About')}
-              className="block w-full text-left px-3 py-2 rounded-xl font-medium text-sm hover:bg-slate-100"
-            >
-              About &amp; Vision
-            </button>
-            <button
-              type="button"
-              onClick={() => openAuthModal('signup')}
-              className="block w-full text-left px-3 py-2 rounded-xl font-medium text-sm hover:bg-slate-100 cursor-pointer"
-            >
-              Create Donor / Staff Account
-            </button>
-            <Link
-              to="/register-hospital"
-              className="block px-3 py-2 rounded-xl font-medium text-sm hover:bg-slate-100"
-            >
-              Register Hospital / Mini Blood Bank
-            </Link>
-            <button
-              type="button"
-              onClick={() => scrollToSection('site-footer', 'Contact')}
-              className="block w-full text-left px-3 py-2 rounded-xl font-medium text-sm hover:bg-slate-100"
-            >
-              Contact &amp; Support
-            </button>
-          </div>
-        )}
-      </header>
+      <PublicNavbar
+        activeNav={activeNav}
+        onSelectSection={scrollToSection}
+        onOpenAuth={openAuthModal}
+        isBlurred={isBlurred}
+      />
 
       <div
         className={`transition-all duration-300 ${
@@ -683,7 +422,7 @@ export default function LandingPage({ initialAuthModal = null }) {
                   className="inline-flex items-center gap-2.5 px-6 py-3 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 text-white text-sm font-semibold shadow-[0_12px_28px_rgba(29,99,255,0.35)] transition-all hover:-translate-y-0.5 cursor-pointer"
                 >
                   <Rocket className="w-4 h-4" />
-                  <span>Explore Platform</span>
+                  <span>{user && role ? 'Open My Portal' : 'Explore Platform'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
@@ -763,6 +502,7 @@ export default function LandingPage({ initialAuthModal = null }) {
         }`}
       >
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10">
+          <RevealOnScroll>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
             {/* Left: Tilted 3D Dashboard Mockup */}
             <div className="lg:col-span-5">
@@ -870,6 +610,7 @@ export default function LandingPage({ initialAuthModal = null }) {
               </div>
             </div>
           </div>
+          </RevealOnScroll>
         </div>
       </section>
 
@@ -883,6 +624,7 @@ export default function LandingPage({ initialAuthModal = null }) {
         }`}
       >
         <div className="relative z-10 max-w-[1140px] mx-auto px-4 sm:px-6 text-center">
+          <RevealOnScroll delayMs={80}>
           <p className={`text-xs sm:text-sm font-bold tracking-tight mb-6 ${darkMode ? 'text-slate-300' : 'text-slate-800'}`}>
             Trusted by Healthcare Institutions Across Ethiopia
           </p>
@@ -917,6 +659,7 @@ export default function LandingPage({ initialAuthModal = null }) {
               </div>
             ))}
           </div>
+          </RevealOnScroll>
         </div>
 
         {/* Bottom Flowing Layered Cobalt & Sky Blue Wave transitioning into Footer */}

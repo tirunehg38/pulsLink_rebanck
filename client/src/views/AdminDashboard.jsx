@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Building2,
@@ -25,6 +25,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
+import PulseLinkLogo from '../components/common/PulseLinkLogo.jsx';
+import { PageTransition, PortalSkeleton } from '../components/common/InteractiveUI.jsx';
+import PortalQuickNav from '../components/common/PortalQuickNav.jsx';
 import { api } from '../lib/api.js';
 
 import AdminRadarOverview from './admin/AdminRadarOverview.jsx';
@@ -39,6 +43,7 @@ import AdminGlobalSearch from './admin/AdminGlobalSearch.jsx';
 import './DonorDashboard.css';
 import './HospitalDashboard.css';
 import './AdminDashboard.css';
+import '../styles/portal-theme.css';
 
 const NAVIGATION_ITEMS = [
   { id: 'overview', label: 'Central Radar', icon: Activity },
@@ -54,6 +59,7 @@ const NAVIGATION_ITEMS = [
 export default function AdminDashboard() {
   const { profile, user, signOut } = useAuth();
   const { isConnected, subscribe } = useSocket();
+  const { darkMode } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -147,7 +153,7 @@ export default function AdminDashboard() {
     .toUpperCase();
 
   return (
-    <div className="personal-dashboard admin-portal">
+    <div className={`personal-dashboard admin-portal portal-shell ${darkMode ? 'portal-dark' : ''}`}>
       {mobileMenuOpen && (
         <div
           className="admin-modal-backdrop"
@@ -159,16 +165,9 @@ export default function AdminDashboard() {
       {/* Unified Navy Sidebar matching Mini Blood Bank & Donor Portals */}
       <aside className={`admin-sidebar ${mobileMenuOpen ? 'is-open' : ''}`}>
         <div className="admin-sidebar-header">
-          <div className="admin-brand-link">
-            <span className="donor-logo">
-              <Droplet size={52} fill="currentColor" />
-              <Activity size={28} />
-            </span>
-            <div className="admin-brand-title">
-              <span className="admin-brand-name">PulseLink</span>
-              <span className="admin-brand-tagline">Central Blood Bank Hub</span>
-            </div>
-          </div>
+          <Link to="/admin" className="admin-brand-link group" onClick={() => setMobileMenuOpen(false)}>
+            <PulseLinkLogo variant="light-text" size="md" subtitle="Central Blood Bank Hub" />
+          </Link>
         </div>
 
         <div className="admin-central-card">
@@ -208,6 +207,12 @@ export default function AdminDashboard() {
               </button>
             );
           })}
+          <PortalQuickNav
+            portal="admin"
+            variant="sidebar"
+            onSelectAdminTab={handleSelectTab}
+            onNavigate={() => setMobileMenuOpen(false)}
+          />
         </nav>
 
         <div style={{ padding: '0 10px' }}>
@@ -254,6 +259,8 @@ export default function AdminDashboard() {
           </div>
 
           <div className="admin-topbar-right">
+            <PortalQuickNav portal="admin" onSelectAdminTab={handleSelectTab} />
+
             <div className="hospital-sync">
               <span className={isConnected ? 'online' : ''}>
                 <i className={isConnected ? 'available' : ''} />
@@ -274,7 +281,7 @@ export default function AdminDashboard() {
               </button>
             </div>
 
-            <div className="donor-account" style={{ borderLeft: '1px solid #d1ddeb', paddingLeft: '16px' }}>
+            <div className="donor-account admin-topbar-account">
               <span className="donor-avatar small">{userInitials}</span>
               <span>
                 <strong>{profile?.fullName || 'Central Director'}</strong>
@@ -328,58 +335,64 @@ export default function AdminDashboard() {
             </div>
           )}
 
-          {activeTab === 'overview' && (
-            <AdminRadarOverview
-              stats={stats}
-              loading={loading}
-              onNavigateTab={handleSelectTab}
-              onRefresh={() => loadDashboardStats(true)}
-            />
-          )}
+          {loading && !stats ? (
+            <PortalSkeleton label="Loading Central Blood Bank command center…" />
+          ) : (
+            <PageTransition routeKey={activeTab}>
+              {activeTab === 'overview' && (
+                <AdminRadarOverview
+                  stats={stats}
+                  loading={loading}
+                  onNavigateTab={handleSelectTab}
+                  onRefresh={() => loadDashboardStats(true)}
+                />
+              )}
 
-          {activeTab === 'central-bank' && (
-            <AdminCentralInventory
-              onRefreshStats={() => loadDashboardStats()}
-            />
-          )}
+              {activeTab === 'central-bank' && (
+                <AdminCentralInventory
+                  onRefreshStats={() => loadDashboardStats()}
+                />
+              )}
 
-          {activeTab === 'transfers' && (
-            <AdminTransfersPanel
-              centralBank={centralBank}
-              facilities={stats?.facilities || []}
-              onRefreshStats={() => loadDashboardStats()}
-            />
-          )}
+              {activeTab === 'transfers' && (
+                <AdminTransfersPanel
+                  centralBank={centralBank}
+                  facilities={stats?.facilities || []}
+                  onRefreshStats={() => loadDashboardStats()}
+                />
+              )}
 
-          {activeTab === 'ai-engine' && (
-            <AdminRegionalIntelligence
-              onRefreshStats={() => loadDashboardStats()}
-            />
-          )}
+              {activeTab === 'ai-engine' && (
+                <AdminRegionalIntelligence
+                  onRefreshStats={() => loadDashboardStats()}
+                />
+              )}
 
-          {activeTab === 'hospitals' && (
-            <AdminHospitalRegistry
-              onRefreshStats={() => loadDashboardStats()}
-              pendingCount={pendingHospitalsCount}
-            />
-          )}
+              {activeTab === 'hospitals' && (
+                <AdminHospitalRegistry
+                  onRefreshStats={() => loadDashboardStats()}
+                  pendingCount={pendingHospitalsCount}
+                />
+              )}
 
-          {activeTab === 'staff' && (
-            <AdminStaffManagement
-              onRefreshStats={() => loadDashboardStats()}
-            />
-          )}
+              {activeTab === 'staff' && (
+                <AdminStaffManagement
+                  onRefreshStats={() => loadDashboardStats()}
+                />
+              )}
 
-          {activeTab === 'donors' && (
-            <AdminDonorDirectory
-              onRefreshStats={() => loadDashboardStats()}
-            />
-          )}
+              {activeTab === 'donors' && (
+                <AdminDonorDirectory
+                  onRefreshStats={() => loadDashboardStats()}
+                />
+              )}
 
-          {activeTab === 'dispatches' && (
-            <AdminDispatchAudit
-              onRefreshStats={() => loadDashboardStats()}
-            />
+              {activeTab === 'dispatches' && (
+                <AdminDispatchAudit
+                  onRefreshStats={() => loadDashboardStats()}
+                />
+              )}
+            </PageTransition>
           )}
         </main>
       </div>

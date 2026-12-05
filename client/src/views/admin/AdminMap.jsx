@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import L from 'leaflet';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Circle, Popup, Polyline, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   Droplet,
@@ -38,10 +38,19 @@ const PIN_ICONS = {
   healthy: createAdminPinIcon('#10B981')                   // Operational Hospital
 };
 
-function MapCameraBounds({ validFacilities }) {
+function MapCameraBounds({ validFacilities, selectedFacility }) {
   const map = useMap();
 
   useEffect(() => {
+    if (selectedFacility) {
+      const lat = Number(selectedFacility.latitude);
+      const lon = Number(selectedFacility.longitude);
+      if (!isNaN(lat) && !isNaN(lon)) {
+        map.flyTo([lat, lon], 15, { duration: 0.75 });
+        return;
+      }
+    }
+
     if (!validFacilities || validFacilities.length === 0) {
       map.setView(BAHIR_DAR_CENTER, 13);
       return;
@@ -57,7 +66,7 @@ function MapCameraBounds({ validFacilities }) {
     );
 
     map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
-  }, [map, validFacilities]);
+  }, [map, validFacilities, selectedFacility]);
 
   useEffect(() => {
     const container = map.getContainer();
@@ -111,6 +120,11 @@ export default function AdminMap({
 
     return { validFacilities: valid, missingCoordinatesCount: missing, branchLines: lines };
   }, [facilities]);
+
+  const selectedFacility = useMemo(
+    () => validFacilities.find((f) => f.id === selectedFacilityId) || null,
+    [validFacilities, selectedFacilityId]
+  );
 
   const getFacilityStatusInfo = (facility) => {
     const type = facility.facilityType || 'hospital';
@@ -200,7 +214,7 @@ export default function AdminMap({
         </div>
       </div>
 
-      <div className="admin-map-container" style={{ height: '390px' }}>
+      <div className="admin-map-container admin-radar-map-box">
         <MapContainer
           center={BAHIR_DAR_CENTER}
           zoom={13}
@@ -211,7 +225,20 @@ export default function AdminMap({
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          <MapCameraBounds validFacilities={validFacilities} />
+          <MapCameraBounds validFacilities={validFacilities} selectedFacility={selectedFacility} />
+
+          {selectedFacility && (
+            <Circle
+              center={[Number(selectedFacility.latitude), Number(selectedFacility.longitude)]}
+              radius={450}
+              pathOptions={{
+                color: '#1D63FF',
+                fillColor: '#3B82F6',
+                fillOpacity: 0.16,
+                weight: 2.5
+              }}
+            />
+          )}
 
           {branchLines.map((line) => (
             <Polyline
