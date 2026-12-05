@@ -22,10 +22,11 @@ import {
   AlertCircle,
   ArrowRight,
   Crosshair,
-  CheckCircle2,
-  Droplet
+  CheckCircle2
 } from 'lucide-react';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
+import PublicNavbar from '../components/common/PublicNavbar.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { api } from '../lib/api.js';
 
 const BAHIR_DAR_CENTER = [11.5936, 37.3908];
@@ -73,6 +74,7 @@ function MapCenterController({ position }) {
 
 export default function HospitalRegister() {
   const navigate = useNavigate();
+  const { darkMode } = useTheme();
 
   // 1. Facility Details State
   const [facilityType, setFacilityType] = useState('hospital'); // 'mini_blood_bank' | 'hospital'
@@ -243,55 +245,97 @@ export default function HospitalRegister() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#090D16] text-white flex flex-col items-center px-4 py-8 sm:py-12 relative overflow-hidden font-sans">
-      {/* Background glow effects */}
-      <div className="absolute top-1/4 -right-40 w-96 h-96 bg-red-600/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 -left-40 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
+  const fieldCls = `w-full border text-xs rounded-xl px-3.5 py-2.5 outline-none transition-colors ${
+    darkMode
+      ? 'bg-[#090D16]/90 border-slate-700/80 focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-white placeholder:text-slate-500'
+      : 'bg-white/95 border-slate-200 focus:border-[#1D63FF] focus:ring-2 focus:ring-blue-500/15 text-slate-900 placeholder:text-slate-400'
+  }`;
 
-      <div className="w-full max-w-3xl relative z-10">
-        {/* Brand header */}
+  const iconFieldCls = `w-full border text-xs rounded-xl pl-10 pr-3.5 py-2.5 outline-none transition-colors ${
+    darkMode
+      ? 'bg-[#090D16]/90 border-slate-700/80 focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-white placeholder:text-slate-500'
+      : 'bg-white/95 border-slate-200 focus:border-[#1D63FF] focus:ring-2 focus:ring-blue-500/15 text-slate-900 placeholder:text-slate-400'
+  }`;
+
+  return (
+    <div
+      className={`min-h-screen w-full transition-colors duration-300 relative overflow-hidden font-sans ${
+        darkMode
+          ? 'bg-[#090D16] text-slate-100'
+          : 'bg-gradient-to-b from-[#F4F8FF] via-white to-[#F4F8FF] text-slate-900'
+      }`}
+    >
+      <PublicNavbar activeNav="Resources" />
+
+      {/* Background glow effects matching Landing Page */}
+      <div className="absolute top-28 -right-40 w-[440px] h-[440px] bg-[#1D63FF]/15 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-16 -left-40 w-[440px] h-[440px] bg-sky-400/15 rounded-full blur-3xl pointer-events-none" />
+
+      <div className="w-full max-w-3xl mx-auto px-4 pt-24 sm:pt-28 pb-12 relative z-10">
+        {/* Page Header Badge */}
         <div className="flex flex-col items-center mb-6 text-center">
-          <Link to="/" className="flex items-center gap-2.5 mb-2 group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#DC2626] to-[#EF4444] flex items-center justify-center shadow-[0_0_20px_rgba(220,38,38,0.45)] group-hover:scale-105 transition-transform">
-              <Droplet className="w-5 h-5 text-white fill-white" />
-            </div>
-            <span className="text-2xl font-black tracking-tight text-white flex items-center gap-1">
-              Pulse<span className="text-[#DC2626]">Link</span>
-            </span>
-          </Link>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#111827] border border-[#1F2937] text-[10.5px] font-mono text-[#9CA3AF] uppercase tracking-wider">
-            <Building2 className="w-3.5 h-3.5 text-[#3B82F6]" />
-            Healthcare Facility Remote Self-Registration
+          <div
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-semibold shadow-xs ${
+              darkMode
+                ? 'bg-slate-900/80 border-blue-500/35 text-sky-300'
+                : 'bg-white/95 border-blue-100 text-[#1D63FF]'
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            <span>Healthcare Facility Remote Self-Registration</span>
           </div>
         </div>
 
-        {/* Main Card */}
-        <div className="bg-[#111827] border border-[#1F2937] rounded-2xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl">
-          <div className="mb-6 pb-4 border-b border-[#1F2937]">
-            <h1 className="text-xl font-bold text-white tracking-tight">
-              Hospital & Clinic Facility Onboarding
+        {/* Main Frosted Card */}
+        <div
+          className={`rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl border transition-colors ${
+            darkMode
+              ? 'bg-[#111827]/90 border-slate-800'
+              : 'bg-white/92 border-slate-200/90 shadow-[0_20px_60px_rgba(15,23,42,0.08)]'
+          }`}
+        >
+          <div className={`mb-6 pb-4 border-b ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+            <h1 className={`text-xl sm:text-2xl font-extrabold tracking-tight ${darkMode ? 'text-white' : 'text-[#0F172A]'}`}>
+              Hospital &amp; Clinic Facility Onboarding
             </h1>
-            <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">
+            <p className={`text-xs mt-1.5 leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
               Register your hospital into Bahir Dar’s emergency blood network. Submitted credentials undergo rigorous administrative review by the Regional Health Bureau before dispatch authority is granted.
             </p>
           </div>
 
           {/* Verification Process Notice */}
-          <div className="mb-6 p-4 rounded-xl bg-amber-950/40 border border-amber-500/30 text-amber-200 text-xs flex items-start gap-3">
-            <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <div
+            className={`mb-6 p-4 rounded-2xl border text-xs flex items-start gap-3 ${
+              darkMode
+                ? 'bg-amber-950/40 border-amber-500/30 text-amber-200'
+                : 'bg-amber-50/90 border-amber-200 text-amber-900'
+            }`}
+          >
+            <ShieldAlert className={`w-5 h-5 shrink-0 mt-0.5 ${darkMode ? 'text-amber-400' : 'text-amber-600'}`} />
             <div className="flex-1 space-y-1">
-              <div className="font-semibold text-white">Multi-Step Verification Protocol</div>
-              <p className="text-[#9CA3AF] leading-relaxed">
-                To prevent unauthorized or fraudulent blood dispatches, new healthcare facilities remain in a <span className="font-mono text-amber-300">verified = FALSE</span> state until authorized credentials and medical licensing are confirmed by the System Administrator.
+              <div className={`font-semibold ${darkMode ? 'text-white' : 'text-amber-950'}`}>
+                Multi-Step Verification Protocol
+              </div>
+              <p className={`leading-relaxed ${darkMode ? 'text-slate-300' : 'text-amber-800/90'}`}>
+                To prevent unauthorized or fraudulent blood dispatches, new healthcare facilities remain in a{' '}
+                <span className={`font-mono font-semibold ${darkMode ? 'text-amber-300' : 'text-amber-900'}`}>
+                  verified = FALSE
+                </span>{' '}
+                state until authorized credentials and medical licensing are confirmed by the System Administrator.
               </p>
             </div>
           </div>
 
           {/* Error Banner */}
           {error && (
-            <div className="mb-6 p-4 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs flex items-start gap-2.5 animate-in slide-in-from-top-1">
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+            <div
+              className={`mb-6 p-4 rounded-2xl border text-xs flex items-start gap-2.5 ${
+                darkMode
+                  ? 'bg-red-950/60 border-red-500/40 text-red-200'
+                  : 'bg-red-50 border-red-200 text-red-700'
+              }`}
+            >
+              <AlertCircle className={`w-4 h-4 shrink-0 mt-0.5 ${darkMode ? 'text-red-400' : 'text-red-600'}`} />
               <div className="flex-1 leading-relaxed">{error}</div>
             </div>
           )}
@@ -301,11 +345,11 @@ export default function HospitalRegister() {
                 SECTION 1: FACILITY DETAILS
                ───────────────────────────────────────────────────────────── */}
             <div className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white">
-                <span className="w-5 h-5 rounded-full bg-[#DC2626] text-white flex items-center justify-center text-[10px]">
+              <div className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                <span className="w-5 h-5 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] text-white flex items-center justify-center text-[10px] shadow-xs">
                   1
                 </span>
-                Facility Classification, Branch & Accreditation
+                Facility Classification, Branch &amp; Accreditation
               </div>
 
               {/* Facility Type Selector */}
@@ -313,43 +357,55 @@ export default function HospitalRegister() {
                 <button
                   type="button"
                   onClick={() => handleFacilityTypeChange('hospital')}
-                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
                     facilityType === 'hospital'
-                      ? 'bg-blue-950/50 border-[#3B82F6] ring-1 ring-[#3B82F6]'
-                      : 'bg-[#090D16] border-[#1F2937] hover:border-gray-700'
+                      ? darkMode
+                        ? 'bg-blue-950/50 border-[#3B82F6] ring-1 ring-[#3B82F6]'
+                        : 'bg-blue-50/90 border-[#1D63FF] ring-1 ring-[#1D63FF] shadow-sm'
+                      : darkMode
+                        ? 'bg-[#090D16] border-slate-800 hover:border-slate-700'
+                        : 'bg-slate-50/70 border-slate-200 hover:border-slate-300'
                   }`}
                 >
-                  <div className="text-xs font-bold text-white">Hospital / Transfusion Clinic</div>
-                  <div className="text-[11px] text-[#9CA3AF] mt-1">
-                    Connects to a Mini Blood Bank or Central Blood Bank for blood supply & emergency dispatch.
+                  <div className={`text-xs font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                    Hospital / Transfusion Clinic
+                  </div>
+                  <div className={`text-[11px] mt-1 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Connects to a Mini Blood Bank or Central Blood Bank for blood supply &amp; emergency dispatch.
                   </div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleFacilityTypeChange('mini_blood_bank')}
-                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
                     facilityType === 'mini_blood_bank'
-                      ? 'bg-red-950/40 border-[#DC2626] ring-1 ring-[#DC2626]'
-                      : 'bg-[#090D16] border-[#1F2937] hover:border-gray-700'
+                      ? darkMode
+                        ? 'bg-red-950/40 border-[#DC2626] ring-1 ring-[#DC2626]'
+                        : 'bg-rose-50/90 border-rose-500 ring-1 ring-rose-500 shadow-sm'
+                      : darkMode
+                        ? 'bg-[#090D16] border-slate-800 hover:border-slate-700'
+                        : 'bg-slate-50/70 border-slate-200 hover:border-slate-300'
                   }`}
                 >
-                  <div className="text-xs font-bold text-white">Mini Blood Bank Branch</div>
-                  <div className="text-[11px] text-[#9CA3AF] mt-1">
-                    Regional collection & distribution sub-center under Central Blood Bank; accepts nearby voluntary donors.
+                  <div className={`text-xs font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                    Mini Blood Bank Branch
+                  </div>
+                  <div className={`text-[11px] mt-1 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Regional collection &amp; distribution sub-center under Central Blood Bank; accepts nearby voluntary donors.
                   </div>
                 </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                  <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                     Parent Branch (Central / Mini Blood Bank)
                   </label>
                   <select
                     value={parentFacilityId}
                     onChange={(e) => setParentFacilityId(e.target.value)}
-                    className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#3B82F6] text-white text-xs rounded-xl px-3.5 py-2.5 outline-none"
+                    className={fieldCls}
                   >
                     <option value="">Auto-assign to Central Blood Bank</option>
                     {parentOptions
@@ -362,18 +418,22 @@ export default function HospitalRegister() {
                   </select>
                 </div>
 
-                <div className="flex flex-col justify-end gap-2 bg-[#090D16] border border-[#1F2937] rounded-xl px-3.5 py-2.5">
-                  <label className="flex items-center justify-between gap-2 text-xs text-gray-200 cursor-pointer">
+                <div
+                  className={`flex flex-col justify-end gap-2 border rounded-xl px-3.5 py-2.5 ${
+                    darkMode ? 'bg-[#090D16]/90 border-slate-800' : 'bg-slate-50/80 border-slate-200'
+                  }`}
+                >
+                  <label className={`flex items-center justify-between gap-2 text-xs cursor-pointer ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
                     <span>Accepts Voluntary Donors</span>
                     <input
                       type="checkbox"
                       checked={acceptsVoluntaryDonors}
                       onChange={(e) => setAcceptsVoluntaryDonors(e.target.checked)}
-                      className="accent-[#DC2626] w-4 h-4"
+                      className="accent-[#1D63FF] w-4 h-4"
                     />
                   </label>
                   {acceptsVoluntaryDonors && (
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#9CA3AF]">
+                    <div className={`flex items-center justify-between gap-2 text-[11px] ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                       <span>Daily Donor Slot Capacity:</span>
                       <input
                         type="number"
@@ -381,7 +441,11 @@ export default function HospitalRegister() {
                         max={500}
                         value={dailyDonorCapacity}
                         onChange={(e) => setDailyDonorCapacity(e.target.value)}
-                        className="w-20 bg-[#111827] border border-[#1F2937] rounded-lg px-2 py-1 text-white text-xs text-right"
+                        className={`w-20 border rounded-lg px-2 py-1 text-xs text-right ${
+                          darkMode
+                            ? 'bg-[#111827] border-slate-700 text-white'
+                            : 'bg-white border-slate-300 text-slate-900'
+                        }`}
                       />
                     </div>
                   )}
@@ -390,85 +454,85 @@ export default function HospitalRegister() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                  <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                     Hospital Legal Name *
                   </label>
                   <div className="relative">
-                    <Building2 className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3 pointer-events-none" />
+                    <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                     <input
                       type="text"
                       required
                       value={hospitalName}
                       onChange={(e) => setHospitalName(e.target.value)}
                       placeholder="e.g. Addis Alem General Hospital"
-                      className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 outline-none placeholder:text-gray-600 transition-colors"
+                      className={iconFieldCls}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                  <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                     MOH Regional License Number *
                   </label>
                   <div className="relative">
-                    <FileCheck2 className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3 pointer-events-none" />
+                    <FileCheck2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                     <input
                       type="text"
                       required
                       value={licenseNumber}
                       onChange={(e) => setLicenseNumber(e.target.value)}
                       placeholder="e.g. MOH-ETH-BD-2026-9042"
-                      className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 outline-none placeholder:text-gray-600 transition-colors"
+                      className={iconFieldCls}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                  <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                     Official Facility Email *
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                     <input
                       type="email"
                       required
                       value={officialEmail}
                       onChange={(e) => setOfficialEmail(e.target.value)}
                       placeholder="director@addisalem.gov.et"
-                      className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 outline-none placeholder:text-gray-600 transition-colors"
+                      className={iconFieldCls}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                  <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                     Facility Contact Phone *
                   </label>
                   <div className="relative">
-                    <Phone className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3 pointer-events-none" />
+                    <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                     <input
                       type="tel"
                       required
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="+251 58 220 1234"
-                      className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 outline-none placeholder:text-gray-600 transition-colors"
+                      className={iconFieldCls}
                     />
                   </div>
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                  <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                     Physical Address (Kebele / Sub-city / Street)
                   </label>
                   <div className="relative">
-                    <MapPin className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3 pointer-events-none" />
+                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                     <input
                       type="text"
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
                       placeholder="e.g. Kebele 04, Belay Zeleke Sub-City, Bahir Dar"
-                      className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 outline-none placeholder:text-gray-600 transition-colors"
+                      className={iconFieldCls}
                     />
                   </div>
                 </div>
@@ -478,10 +542,10 @@ export default function HospitalRegister() {
             {/* ─────────────────────────────────────────────────────────────
                 SECTION 2: PRECISE GEOLOCATION PICKER
                ───────────────────────────────────────────────────────────── */}
-            <div className="space-y-4 pt-2 border-t border-[#1F2937]">
+            <div className={`space-y-4 pt-3 border-t ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white">
-                  <span className="w-5 h-5 rounded-full bg-[#DC2626] text-white flex items-center justify-center text-[10px]">
+                <div className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                  <span className="w-5 h-5 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] text-white flex items-center justify-center text-[10px] shadow-xs">
                     2
                   </span>
                   Precise Geolocation Coordinates
@@ -491,19 +555,23 @@ export default function HospitalRegister() {
                   type="button"
                   onClick={handleCaptureGps}
                   disabled={gpsCapturing}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#182233] hover:bg-[#1F2E45] border border-[#1F2937] text-xs font-semibold text-[#22D3EE] cursor-pointer transition-colors"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
+                    darkMode
+                      ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-sky-300'
+                      : 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-[#1D63FF]'
+                  }`}
                 >
                   <Crosshair className={`w-3.5 h-3.5 ${gpsCapturing ? 'animate-spin' : ''}`} />
                   <span>{gpsCapturing ? 'Acquiring GPS...' : 'Capture Current GPS'}</span>
                 </button>
               </div>
 
-              <p className="text-xs text-[#9CA3AF]">
+              <p className={`text-xs ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                 Click anywhere on the Bahir Dar map to position your facility’s triage dispatch pin, or capture current browser coordinates.
               </p>
 
               {/* Map Preview Container */}
-              <div className="rounded-xl overflow-hidden border border-[#1F2937] h-64 w-full relative z-0">
+              <div className={`rounded-2xl overflow-hidden border h-64 w-full relative z-0 ${darkMode ? 'border-slate-800' : 'border-slate-200 shadow-inner'}`}>
                 <MapContainer
                   center={BAHIR_DAR_CENTER}
                   zoom={13}
@@ -520,18 +588,24 @@ export default function HospitalRegister() {
               </div>
 
               {/* Coordinate confirmation display */}
-              <div className="p-3 bg-[#090D16] border border-[#1F2937] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-mono">
-                <div className="flex items-center gap-2 text-gray-300">
+              <div
+                className={`p-3 border rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-mono ${
+                  darkMode ? 'bg-[#090D16] border-slate-800' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className={`flex items-center gap-2 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                   <MapPin className="w-4 h-4 text-[#DC2626]" />
                   <span>
-                    Lat: <strong className="text-white">{position[0]}</strong>, Lng:{' '}
-                    <strong className="text-white">{position[1]}</strong>
+                    Lat: <strong className={darkMode ? 'text-white' : 'text-slate-900'}>{position[0]}</strong>, Lng:{' '}
+                    <strong className={darkMode ? 'text-white' : 'text-slate-900'}>{position[1]}</strong>
                   </span>
                 </div>
                 {gpsMessage && (
                   <span
                     className={`flex items-center gap-1 text-[11px] ${
-                      gpsMessage.type === 'success' ? 'text-emerald-400' : 'text-red-400'
+                      gpsMessage.type === 'success'
+                        ? darkMode ? 'text-emerald-400' : 'text-emerald-600'
+                        : darkMode ? 'text-red-400' : 'text-red-600'
                     }`}
                   >
                     {gpsMessage.type === 'success' && <CheckCircle2 className="w-3.5 h-3.5" />}
@@ -544,9 +618,9 @@ export default function HospitalRegister() {
             {/* ─────────────────────────────────────────────────────────────
                 SECTION 3: REPRESENTATIVE CREDENTIALS
                ───────────────────────────────────────────────────────────── */}
-            <div className="space-y-4 pt-2 border-t border-[#1F2937]">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white">
-                <span className="w-5 h-5 rounded-full bg-[#DC2626] text-white flex items-center justify-center text-[10px]">
+            <div className={`space-y-4 pt-3 border-t ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+              <div className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                <span className="w-5 h-5 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] text-white flex items-center justify-center text-[10px] shadow-xs">
                   3
                 </span>
                 Facility Administrator Account
@@ -554,69 +628,69 @@ export default function HospitalRegister() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                  <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                     Administrator Full Legal Name *
                   </label>
                   <div className="relative">
-                    <User className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3 pointer-events-none" />
+                    <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                     <input
                       type="text"
                       required
                       value={adminFullName}
                       onChange={(e) => setAdminFullName(e.target.value)}
                       placeholder="e.g. Dr. Dawit Alemu"
-                      className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 outline-none placeholder:text-gray-600 transition-colors"
+                      className={iconFieldCls}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                  <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                     Administrator Work Email *
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                     <input
                       type="email"
                       required
                       value={adminEmail}
                       onChange={(e) => setAdminEmail(e.target.value)}
                       placeholder="dawit.admin@addisalem.gov.et"
-                      className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 outline-none placeholder:text-gray-600 transition-colors"
+                      className={iconFieldCls}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                  <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                     Admin Password (min. 6 characters) *
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                     <input
                       type="password"
                       required
                       value={adminPassword}
                       onChange={(e) => setAdminPassword(e.target.value)}
                       placeholder="••••••••••••"
-                      className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 outline-none placeholder:text-gray-600 transition-colors"
+                      className={iconFieldCls}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                  <label className={`block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                     Confirm Password *
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                     <input
                       type="password"
                       required
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="••••••••••••"
-                      className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 outline-none placeholder:text-gray-600 transition-colors"
+                      className={iconFieldCls}
                     />
                   </div>
                 </div>
@@ -628,7 +702,7 @@ export default function HospitalRegister() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-xs font-bold py-3.5 rounded-xl transition-all shadow-[0_0_20px_rgba(220,38,38,0.35)] flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 disabled:opacity-50 text-white text-xs sm:text-sm font-bold py-3.5 rounded-full transition-all shadow-[0_12px_28px_rgba(29,99,255,0.32)] flex items-center justify-center gap-2 cursor-pointer"
               >
                 {loading ? (
                   <LoadingSpinner size="sm" />
@@ -643,9 +717,9 @@ export default function HospitalRegister() {
           </form>
 
           {/* Alternate link */}
-          <div className="mt-6 pt-5 border-t border-[#1F2937] text-center text-xs text-[#9CA3AF]">
+          <div className={`mt-6 pt-5 border-t text-center text-xs ${darkMode ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-600'}`}>
             <span>Already registered as a hospital representative? </span>
-            <Link to="/login" className="text-[#22D3EE] font-semibold hover:underline">
+            <Link to="/login" className="text-[#1D63FF] font-semibold hover:underline">
               Sign In
             </Link>
           </div>

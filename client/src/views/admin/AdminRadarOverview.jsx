@@ -2,19 +2,22 @@ import React, { useState, useMemo } from 'react';
 import {
   Building2,
   Droplet,
-  Users,
   Send,
   Clock,
   ArrowRight,
   CheckCircle2,
-  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
   X,
   Phone,
   Mail,
   MapPin,
   GitBranch,
-  HeartHandshake
+  HeartHandshake,
+  Radio
 } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext.jsx';
+import { AnimatedNumber } from '../../components/common/InteractiveUI.jsx';
 import AdminMap from './AdminMap.jsx';
 
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -30,7 +33,10 @@ export default function AdminRadarOverview({
   loading,
   onNavigateTab
 }) {
+  const { darkMode } = useTheme();
   const [selectedFacility, setSelectedFacility] = useState(null);
+  const [collapsedMiniIds, setCollapsedMiniIds] = useState({});
+  const [renderTime] = useState(() => Date.now());
 
   const hospitals = stats?.hospitals || {
     verified: 0,
@@ -44,20 +50,21 @@ export default function AdminRadarOverview({
   const bloodReserves = stats?.bloodReserves || { totalUsableUnits: 0, groups: {}, criticalShortagesCount: 0 };
   const donors = stats?.donors || { totalRegistered: 0, activeAvailable: 0, inCooldown: 0, medicallyVerified: 0, suspended: 0 };
   const dispatches = stats?.dispatches || { activeCount: 0, last24HoursCount: 0, fulfillmentRate24h: 0, averageResponseEtaMinutes: null };
-  const facilities = stats?.facilities || [];
+  const facilities = stats?.facilities;
   const recentAlerts = stats?.recentAlerts || [];
 
   const branchTree = useMemo(() => {
-    const miniBanks = facilities.filter((f) => f.facilityType === 'mini_blood_bank');
-    const branchHospitals = facilities.filter((f) => (f.facilityType || 'hospital') === 'hospital');
+    const list = facilities || [];
+    const miniBanks = list.filter((f) => f.facilityType === 'mini_blood_bank');
+    const branchHospitals = list.filter((f) => (f.facilityType || 'hospital') === 'hospital');
     const hospitalsByParent = new Map();
     const unattachedHospitals = [];
 
     branchHospitals.forEach((h) => {
       if (h.parentFacilityId && miniBanks.some((m) => m.id === h.parentFacilityId)) {
-        const list = hospitalsByParent.get(h.parentFacilityId) || [];
-        list.push(h);
-        hospitalsByParent.set(h.parentFacilityId, list);
+        const group = hospitalsByParent.get(h.parentFacilityId) || [];
+        group.push(h);
+        hospitalsByParent.set(h.parentFacilityId, group);
       } else {
         unattachedHospitals.push(h);
       }
@@ -66,22 +73,39 @@ export default function AdminRadarOverview({
     return { miniBanks, hospitalsByParent, unattachedHospitals };
   }, [facilities]);
 
+  const toggleMiniBranch = (id) => {
+    setCollapsedMiniIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const nodeCardCls = darkMode
+    ? 'border-slate-700/80 bg-[#0D1526]/90 text-slate-100'
+    : 'border-slate-200/90 bg-slate-50/90 text-slate-900';
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
-      {/* 1. UNIFIED 4-CARD KPI ROW (matching Donor & Mini Blood Bank Portals) */}
+    <div className="flex flex-col gap-5">
+      {/* 1. UNIFIED 4-CARD KPI ROW */}
       <div className="hospital-kpis" style={{ marginBottom: 0 }}>
         <section className="hospital-kpi health" style={{ textAlign: 'left', minHeight: '205px' }}>
           <h2 style={{ marginBottom: '12px' }}>
             <Building2 /> Central Blood Bank
           </h2>
-          <strong style={{ fontSize: '28px', fontWeight: 800, color: '#0b203d', display: 'block', lineHeight: 1.2 }}>
-            {loading ? '—' : `${centralBank ? centralBank.totalUnits : bloodReserves.totalUsableUnits} units`}
+          <strong className="text-[28px] font-extrabold block leading-tight">
+            {loading ? (
+              '—'
+            ) : (
+              <>
+                <AnimatedNumber value={centralBank ? centralBank.totalUnits : bloodReserves.totalUsableUnits} /> units
+              </>
+            )}
           </strong>
-          <p style={{ marginTop: '6px', color: '#486384', fontWeight: 600 }}>
+          <p className="mt-1.5 font-semibold opacity-80">
             {centralBank ? centralBank.name : 'Central Hub Standby'}
           </p>
-          <div style={{ marginTop: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', gap: '8px' }}>
-            <span style={{ color: bloodReserves.criticalShortagesCount > 0 ? '#d61937' : '#139646', fontWeight: 600 }}>
+          <div className="mt-3.5 flex items-center justify-between text-[11.5px] gap-2">
+            <span
+              className="font-semibold"
+              style={{ color: bloodReserves.criticalShortagesCount > 0 ? '#ef4444' : '#10b981' }}
+            >
               {bloodReserves.criticalShortagesCount > 0
                 ? `${bloodReserves.criticalShortagesCount} group(s) low`
                 : `${bloodReserves.totalUsableUnits} regional units`}
@@ -96,15 +120,18 @@ export default function AdminRadarOverview({
           <h2 style={{ marginBottom: '12px' }}>
             <GitBranch /> Branch 1: Facilities
           </h2>
-          <strong style={{ fontSize: '28px', fontWeight: 800, color: '#0b203d', display: 'block', lineHeight: 1.2 }}>
-            {loading ? '—' : hospitals.verified}
+          <strong className="text-[28px] font-extrabold block leading-tight">
+            {loading ? '—' : <AnimatedNumber value={hospitals.verified} />}
           </strong>
-          <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#486384' }}>
+          <p className="mt-1.5 text-xs opacity-80">
             <strong>{hospitals.miniBloodBanks ?? branchTree.miniBanks.length}</strong> Mini Blood Banks ·{' '}
             <strong>{hospitals.branchHospitals ?? 0}</strong> Hospitals
           </p>
-          <div style={{ marginTop: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px' }}>
-            <span style={{ color: hospitals.pending > 0 ? '#b45309' : '#5d7189', fontWeight: hospitals.pending > 0 ? 700 : 500, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          <div className="mt-3.5 flex items-center justify-between text-[11.5px]">
+            <span
+              className="inline-flex items-center gap-1"
+              style={{ color: hospitals.pending > 0 ? '#f59e0b' : undefined, fontWeight: hospitals.pending > 0 ? 700 : 500 }}
+            >
               <Clock size={12} /> {hospitals.pending} pending
             </span>
             <button onClick={() => onNavigateTab('hospitals')} className="donor-text-link" style={{ marginTop: 0 }}>
@@ -113,18 +140,18 @@ export default function AdminRadarOverview({
           </div>
         </section>
 
-        <section className="hospital-kpi" style={{ background: 'linear-gradient(125deg, #eefaf2, #e8f6ef)', borderColor: '#cde6dc', minHeight: '205px' }}>
-          <h2 style={{ marginBottom: '12px', color: '#134728' }}>
+        <section className="hospital-kpi" style={{ minHeight: '205px' }}>
+          <h2 style={{ marginBottom: '12px' }}>
             <HeartHandshake /> Branch 2: Donors
           </h2>
-          <strong style={{ fontSize: '28px', fontWeight: 800, color: '#0b203d', display: 'block', lineHeight: 1.2 }}>
-            {loading ? '—' : donors.totalRegistered}
+          <strong className="text-[28px] font-extrabold block leading-tight">
+            {loading ? '—' : <AnimatedNumber value={donors.totalRegistered} />}
           </strong>
-          <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#134728' }}>
-            <strong>{donors.activeAvailable}</strong> ready for nearest mini bank · <strong>{donors.inCooldown}</strong> in 90d cooldown
+          <p className="mt-1.5 text-xs opacity-80">
+            <strong>{donors.activeAvailable}</strong> ready for mini bank · <strong>{donors.inCooldown}</strong> in 90d cooldown
           </p>
-          <div style={{ marginTop: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px' }}>
-            <span style={{ color: '#486384' }}>{donors.medicallyVerified} medically verified</span>
+          <div className="mt-3.5 flex items-center justify-between text-[11.5px]">
+            <span className="opacity-75">{donors.medicallyVerified} medically verified</span>
             <button onClick={() => onNavigateTab('donors')} className="donor-text-link" style={{ marginTop: 0 }}>
               Donor Directory <ArrowRight size={13} />
             </button>
@@ -135,17 +162,23 @@ export default function AdminRadarOverview({
           <h2 style={{ marginBottom: '12px' }}>
             <Send /> Emergency Dispatches
           </h2>
-          <strong style={{ fontSize: '28px', fontWeight: 800, color: dispatches.activeCount > 0 ? '#d61937' : '#0b203d', display: 'block', lineHeight: 1.2 }}>
-            {loading ? '—' : dispatches.activeCount}
+          <strong
+            className="text-[28px] font-extrabold block leading-tight"
+            style={{ color: dispatches.activeCount > 0 ? '#ef4444' : undefined }}
+          >
+            {loading ? '—' : <AnimatedNumber value={dispatches.activeCount} />}
           </strong>
-          <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#7c3c47' }}>
+          <p className="mt-1.5 text-xs opacity-85">
             Active urgent dispatches · 24h rate: <strong>{dispatches.fulfillmentRate24h}%</strong>
           </p>
-          <div style={{ marginTop: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px' }}>
-            <span style={{ color: '#7c3c47' }}>
-              Avg ETA: <strong>{dispatches.averageResponseEtaMinutes != null ? `${dispatches.averageResponseEtaMinutes}m` : 'N/A'}</strong>
+          <div className="mt-3.5 flex items-center justify-between text-[11.5px]">
+            <span>
+              Avg ETA:{' '}
+              <strong>
+                {dispatches.averageResponseEtaMinutes != null ? `${dispatches.averageResponseEtaMinutes}m` : 'N/A'}
+              </strong>
             </span>
-            <button onClick={() => onNavigateTab('dispatches')} className="donor-text-link" style={{ marginTop: 0, color: '#b8142c' }}>
+            <button onClick={() => onNavigateTab('dispatches')} className="donor-text-link" style={{ marginTop: 0 }}>
               Audit Feed <ArrowRight size={13} />
             </button>
           </div>
@@ -153,65 +186,109 @@ export default function AdminRadarOverview({
       </div>
 
       {/* 2. TWO-BRANCH NETWORK ARCHITECTURE & REGIONAL BLOOD MATRIX */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.15fr 1fr', gap: '20px', alignItems: 'start' }}>
-        {/* Branch Hierarchy Panel */}
-        <section className="donor-panel">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Interactive Collapsible Branch Hierarchy Panel */}
+        <section className="lg:col-span-7 donor-panel">
           <div className="donor-panel-heading">
-            <h2><GitBranch size={20} /> Central Hub Branch Topology</h2>
+            <h2>
+              <GitBranch size={20} /> Central Hub Branch Topology
+            </h2>
             <button onClick={() => onNavigateTab('hospitals')}>
               Manage Branches <ArrowRight size={14} />
             </button>
           </div>
-          <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+
+          <div className="p-5 flex flex-col gap-3">
             {/* Central Hub Node */}
-            <div style={{ padding: '12px 14px', borderRadius: '11px', background: 'linear-gradient(120deg, #fff1f3, #fff8f9)', border: '1px solid #f4cdd4', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+            <div
+              className={`p-3.5 rounded-xl border flex items-center justify-between gap-2.5 ${
+                darkMode
+                  ? 'bg-rose-950/35 border-rose-500/35'
+                  : 'bg-gradient-to-r from-[#fff1f3] to-[#fff8f9] border-[#f4cdd4]'
+              }`}
+            >
               <div>
-                <span className="badge badge-red" style={{ fontSize: '10px', marginBottom: '4px' }}>Central Blood Bank</span>
-                <div style={{ fontWeight: 750, fontSize: '14px', color: '#0b203d' }}>
-                  {centralBank?.name || 'Amhara Regional Central Blood Bank'}
-                </div>
+                <span className="badge badge-red text-[10px] mb-1">Central Blood Bank</span>
+                <div className="font-bold text-sm">{centralBank?.name || 'Amhara Regional Central Blood Bank'}</div>
               </div>
-              <strong style={{ fontSize: '14px', color: '#be1938' }}>
-                {centralBank?.totalUnits ?? 0} units
-              </strong>
+              <strong className="text-sm text-rose-500 shrink-0">{centralBank?.totalUnits ?? 0} units</strong>
             </div>
 
-            {/* Branch 1: Mini Blood Banks & Linked Hospitals */}
             {branchTree.miniBanks.length === 0 && branchTree.unattachedHospitals.length === 0 ? (
-              <div className="portal-empty" style={{ padding: '18px 6px' }}>
-                No Mini Blood Banks or Hospitals registered yet. Add a branch in Mini Banks & Hospitals.
+              <div className="portal-empty py-4">
+                No Mini Blood Banks or Hospitals registered yet. Add a branch in Mini Banks &amp; Hospitals.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="flex flex-col gap-2.5">
                 {branchTree.miniBanks.map((mini) => {
                   const childHospitals = branchTree.hospitalsByParent.get(mini.id) || [];
+                  const isCollapsed = Boolean(collapsedMiniIds[mini.id]);
+                  const isSelected = selectedFacility?.id === mini.id;
+
                   return (
-                    <div key={mini.id} style={{ border: '1px solid #d1ddeb', borderRadius: '11px', padding: '12px 14px', background: '#f8fbff' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <span className="badge badge-blue" style={{ fontSize: '10px' }}>Mini Blood Bank</span>
-                          <strong style={{ fontSize: '13.5px', color: '#0b203d' }}>{mini.name}</strong>
+                    <div
+                      key={mini.id}
+                      className={`rounded-xl border p-3.5 transition-all ${nodeCardCls} ${
+                        isSelected ? 'ring-2 ring-[#1D63FF] border-[#1D63FF]' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {childHospitals.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => toggleMiniBranch(mini.id)}
+                              aria-label={isCollapsed ? 'Expand connected hospitals' : 'Collapse connected hospitals'}
+                              className="p-1 rounded-md hover:bg-blue-500/15 cursor-pointer"
+                            >
+                              {isCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                            </button>
+                          )}
+                          <span className="badge badge-blue text-[10px]">Mini Blood Bank</span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFacility(mini)}
+                            className="font-bold text-[13.5px] text-left hover:text-[#1D63FF] cursor-pointer"
+                          >
+                            {mini.name}
+                          </button>
                           {mini.acceptsVoluntaryDonors && (
-                            <span className="badge badge-emerald" style={{ fontSize: '10px' }}>Donor Hub</span>
+                            <span className="badge badge-emerald text-[10px]">Donor Hub</span>
                           )}
                         </div>
+
                         <button
+                          type="button"
                           onClick={() => setSelectedFacility(mini)}
-                          className="donor-text-link"
-                          style={{ marginTop: 0, fontWeight: 600 }}
+                          className="donor-text-link font-semibold shrink-0"
+                          style={{ marginTop: 0 }}
                         >
-                          {mini.totalUnits ?? 0} units
+                          {mini.totalUnits ?? 0} units →
                         </button>
                       </div>
 
-                      {childHospitals.length > 0 && (
-                        <div style={{ marginTop: '10px', paddingLeft: '14px', borderLeft: '2px solid #bfdbfe', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {!isCollapsed && childHospitals.length > 0 && (
+                        <div className="mt-2.5 pl-3.5 border-l-2 border-blue-400/50 flex flex-col gap-1.5">
                           {childHospitals.map((h) => (
-                            <div key={h.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px', color: '#334e6e' }}>
-                              <span>↳ {h.name}</span>
+                            <div
+                              key={h.id}
+                              className={`flex items-center justify-between text-xs rounded-lg px-2 py-1 transition-colors ${
+                                selectedFacility?.id === h.id
+                                  ? 'bg-blue-500/15 font-semibold'
+                                  : 'hover:bg-blue-500/10'
+                              }`}
+                            >
                               <button
+                                type="button"
                                 onClick={() => setSelectedFacility(h)}
-                                style={{ background: 'none', border: 'none', color: '#075fc5', fontWeight: 600, cursor: 'pointer', fontSize: '11.5px' }}
+                                className="text-left cursor-pointer hover:text-[#1D63FF]"
+                              >
+                                ↳ {h.name}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedFacility(h)}
+                                className="text-[#1D63FF] font-semibold text-[11.5px] cursor-pointer"
                               >
                                 {h.totalUnits ?? 0} units
                               </button>
@@ -224,22 +301,27 @@ export default function AdminRadarOverview({
                 })}
 
                 {branchTree.unattachedHospitals.length > 0 && (
-                  <div style={{ border: '1px solid #dbe4ef', borderRadius: '11px', padding: '12px 14px', background: '#ffffff' }}>
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#526c88', textTransform: 'uppercase', marginBottom: '8px' }}>
+                  <div className={`rounded-xl border p-3.5 ${nodeCardCls}`}>
+                    <div className="text-[11px] font-bold uppercase tracking-wider opacity-70 mb-2">
                       Direct Central-Linked Hospitals ({branchTree.unattachedHospitals.length})
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div className="flex flex-col gap-1.5">
                       {branchTree.unattachedHospitals.slice(0, 6).map((h) => (
-                        <div key={h.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12.5px', color: '#0b203d' }}>
-                          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span className={`badge ${h.verified ? 'badge-emerald' : 'badge-amber'}`} style={{ fontSize: '9.5px' }}>
+                        <div key={h.id} className="flex items-center justify-between text-xs py-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFacility(h)}
+                            className="flex items-center gap-2 text-left cursor-pointer hover:text-[#1D63FF]"
+                          >
+                            <span className={`badge ${h.verified ? 'badge-emerald' : 'badge-amber'} text-[9.5px]`}>
                               {h.verified ? 'Hospital' : 'Pending'}
                             </span>
-                            {h.name}
-                          </span>
+                            <span>{h.name}</span>
+                          </button>
                           <button
+                            type="button"
                             onClick={() => setSelectedFacility(h)}
-                            style={{ background: 'none', border: 'none', color: '#075fc5', fontWeight: 600, cursor: 'pointer', fontSize: '11.5px' }}
+                            className="text-[#1D63FF] font-semibold text-[11.5px] cursor-pointer"
                           >
                             {h.totalUnits ?? 0} units
                           </button>
@@ -253,28 +335,44 @@ export default function AdminRadarOverview({
           </div>
         </section>
 
-        {/* Regional 8-Group Blood Matrix */}
-        <section className="donor-panel">
+        {/* Regional 8-Group Blood Matrix with Live Fill Bars */}
+        <section className="lg:col-span-5 donor-panel">
           <div className="donor-panel-heading">
-            <h2><Droplet size={20} fill="currentColor" /> Regional Blood Reserve Matrix</h2>
-            <span style={{ fontSize: '11px', opacity: 0.85 }}>Target: &gt;5 units/type</span>
+            <h2>
+              <Droplet size={20} fill="currentColor" /> Regional Blood Reserve Matrix
+            </h2>
+            <span className="text-[11px] opacity-85">Target: &gt;5 units/type</span>
           </div>
-          <div style={{ padding: '18px 20px' }}>
-            <div className="hospital-stock-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '10px' }}>
+          <div className="p-4 sm:p-5">
+            <div className="hospital-stock-grid admin-reserve-grid">
               {BLOOD_TYPES.map((type) => {
                 const groupData = bloodReserves.groups?.[type] || { units: 0, threshold: 5 };
                 const units = Number(groupData.units || 0);
                 const threshold = Number(groupData.threshold || 5);
                 const isCritical = units <= 2;
                 const isWarning = units > 2 && units <= threshold;
+                const fillPct = Math.min(100, Math.round((units / Math.max(threshold * 3, 15)) * 100));
+
                 return (
                   <article key={type} className={isCritical ? 'critical' : ''} style={{ padding: '12px 8px' }}>
                     <strong style={{ fontSize: '17px' }}>{type}</strong>
-                    <span style={{ fontSize: '20px', margin: '6px 0 4px' }}>
-                      <i className={!isCritical && !isWarning ? 'available' : ''} style={isWarning ? { background: '#f59e0b' } : undefined} />
-                      {loading ? '—' : units}
+                    <span style={{ fontSize: '20px', margin: '6px 0 6px' }}>
+                      <i
+                        className={!isCritical && !isWarning ? 'available' : isCritical ? 'animate-pulse' : ''}
+                        style={isWarning ? { background: '#f59e0b' } : undefined}
+                      />
+                      {loading ? '—' : <AnimatedNumber value={units} />}
                     </span>
-                    <small style={{ fontSize: '10.5px', color: isCritical ? '#d61937' : '#526c88' }}>
+                    <div className="w-full h-1 rounded-full bg-slate-200/80 dark:bg-slate-700/80 overflow-hidden mb-1.5">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${Math.max(units ? 10 : 0, fillPct)}%`,
+                          background: isCritical ? '#ef4444' : isWarning ? '#f59e0b' : '#10b981'
+                        }}
+                      />
+                    </div>
+                    <small style={{ fontSize: '10.5px', color: isCritical ? '#ef4444' : undefined }}>
                       {isCritical ? 'Critical' : isWarning ? 'Low' : 'Stable'}
                     </small>
                   </article>
@@ -286,64 +384,74 @@ export default function AdminRadarOverview({
       </div>
 
       {/* 3. INTERACTIVE NETWORK MAP & LIVE DISPATCH FEED */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.65fr 1fr', gap: '20px', alignItems: 'start' }}>
-        <AdminMap
-          facilities={facilities}
-          onSelectFacility={setSelectedFacility}
-          selectedFacilityId={selectedFacility?.id}
-        />
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <div className="xl:col-span-7">
+          <AdminMap
+            facilities={facilities || []}
+            onSelectFacility={setSelectedFacility}
+            selectedFacilityId={selectedFacility?.id}
+          />
+        </div>
 
-        <section className="donor-panel">
+        <section className="xl:col-span-5 donor-panel">
           <div className="donor-panel-heading">
-            <h2><Send size={19} /> Live Network Dispatches</h2>
+            <h2>
+              <Send size={19} /> Live Network Dispatches
+            </h2>
             <button onClick={() => onNavigateTab('dispatches')}>
               View All <ArrowRight size={14} />
             </button>
           </div>
-          <div style={{ padding: '16px 18px' }}>
+          <div className="p-4">
             {recentAlerts.length === 0 ? (
-              <div style={{ padding: '32px 12px', textAlign: 'center', color: '#5d7189', fontSize: '13px' }}>
-                <CheckCircle2 size={32} color="#10B981" style={{ margin: '0 auto 8px' }} />
-                <p style={{ margin: 0, fontWeight: 600 }}>No active emergency dispatches</p>
-                <span style={{ fontSize: '12px' }}>All branches operating normally.</span>
+              <div className="py-8 px-3 text-center text-xs opacity-75">
+                <CheckCircle2 size={32} color="#10B981" className="mx-auto mb-2" />
+                <p className="font-semibold m-0">No active emergency dispatches</p>
+                <span>All branches operating normally.</span>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="flex flex-col gap-2.5">
                 {recentAlerts.slice(0, 5).map((alert) => {
                   const isUrgent = alert.urgency === 'critical' || alert.urgency === 'urgent';
-                  const timeAgo = Math.round((Date.now() - new Date(alert.created_at).getTime()) / (1000 * 60));
+                  const timeAgo = Math.max(
+                    0,
+                    Math.round((renderTime - new Date(alert.created_at).getTime()) / (1000 * 60))
+                  );
                   return (
                     <div
                       key={alert.id}
-                      style={{
-                        padding: '12px',
-                        borderRadius: '10px',
-                        border: `1px solid ${isUrgent ? '#FECACA' : '#d1ddeb'}`,
-                        backgroundColor: isUrgent ? '#FFF5F5' : '#f8fbff',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '6px'
-                      }}
+                      className={`p-3 rounded-xl border flex flex-col gap-1.5 transition-colors ${
+                        isUrgent
+                          ? darkMode
+                            ? 'border-red-500/40 bg-red-950/30'
+                            : 'border-red-200 bg-rose-50/80'
+                          : darkMode
+                            ? 'border-slate-700/80 bg-[#0D1526]'
+                            : 'border-slate-200 bg-slate-50/80'
+                      }`}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span className={`badge ${isUrgent ? 'badge-red' : 'badge-amber'}`}>
+                      <div className="flex items-center justify-between">
+                        <span className={`badge ${isUrgent ? 'badge-red' : 'badge-amber'} inline-flex items-center gap-1`}>
+                          <Radio size={10} className="animate-pulse" />
                           {alert.urgency.toUpperCase()}
                         </span>
-                        <span style={{ fontSize: '11px', color: '#64748B' }}>
+                        <span className="text-[11px] opacity-70">
                           {timeAgo <= 1 ? 'Just now' : `${timeAgo}m ago`}
                         </span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: '13px', fontWeight: 700, color: '#0b203d' }}>
-                          {alert.hospitals?.name || 'Network Facility'}
-                        </span>
-                        <span style={{ fontSize: '13px', fontWeight: 800, color: '#e52244' }}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13px] font-bold">{alert.hospitals?.name || 'Network Facility'}</span>
+                        <span className="text-[13px] font-extrabold text-rose-500 shrink-0">
                           {alert.blood_type} ({alert.units_needed}u)
                         </span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', color: '#526c88' }}>
-                        <span>Status: <strong style={{ color: '#0b203d', textTransform: 'capitalize' }}>{alert.status}</strong></span>
-                        <span>Strategy: <strong style={{ color: '#0b203d' }}>{alert.matching_strategy || 'Direct'}</strong></span>
+                      <div className="flex items-center justify-between text-[11.5px] opacity-80">
+                        <span>
+                          Status: <strong className="capitalize">{alert.status}</strong>
+                        </span>
+                        <span>
+                          Strategy: <strong>{alert.matching_strategy || 'Direct'}</strong>
+                        </span>
                       </div>
                     </div>
                   );
@@ -354,93 +462,102 @@ export default function AdminRadarOverview({
         </section>
       </div>
 
-      {/* 4. FACILITY DETAIL DRAWER */}
+      {/* 4. FROSTED FACILITY TELEMETRY DRAWER */}
       {selectedFacility && (
         <>
-          <div className="admin-modal-backdrop" onClick={() => setSelectedFacility(null)} />
-          <div className="admin-drawer">
+          <div
+            className="admin-modal-backdrop backdrop-blur-md bg-slate-950/60"
+            onClick={() => setSelectedFacility(null)}
+          />
+          <div className="admin-drawer pl-page-enter">
             <div className="admin-drawer-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Building2 size={22} color="#0868ee" />
+              <div className="flex items-center gap-2.5">
+                <Building2 size={22} className="text-[#1D63FF]" />
                 <div>
-                  <h3 style={{ fontSize: '15px', fontWeight: 800, margin: 0, color: '#0b203d' }}>
+                  <h3 className="text-sm font-extrabold m-0">
                     {facilityTypeBadge(selectedFacility.facilityType).label}
                   </h3>
-                  <span className={`badge ${selectedFacility.verified ? 'badge-emerald' : 'badge-amber'}`} style={{ marginTop: '2px' }}>
+                  <span
+                    className={`badge ${selectedFacility.verified ? 'badge-emerald' : 'badge-amber'} mt-1`}
+                  >
                     {selectedFacility.verified ? 'Verified Node' : 'Pending Verification'}
                   </span>
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Close facility drawer"
                 onClick={() => setSelectedFacility(null)}
-                style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: '4px' }}
+                className="p-1.5 rounded-full hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X size={20} />
               </button>
             </div>
 
             <div className="admin-drawer-body">
-              <h2 style={{ fontSize: '18px', fontWeight: 800, margin: '0 0 6px', color: '#0b203d' }}>
-                {selectedFacility.name}
-              </h2>
+              <h2 className="text-lg font-extrabold m-0 mb-1.5">{selectedFacility.name}</h2>
               {selectedFacility.parentFacilityName && (
-                <div style={{ fontSize: '12px', color: '#0868ee', fontWeight: 600, marginBottom: '10px' }}>
+                <div className="text-xs text-[#1D63FF] font-semibold mb-2.5">
                   Connected to: {selectedFacility.parentFacilityName}
                 </div>
               )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', color: '#475569', marginBottom: '18px' }}>
+              <div className="flex flex-col gap-1.5 text-xs opacity-80 mb-4">
                 {selectedFacility.phone && (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Phone size={14} color="#64748B" /> {selectedFacility.phone}
+                  <span className="flex items-center gap-2">
+                    <Phone size={14} /> {selectedFacility.phone}
                   </span>
                 )}
                 {selectedFacility.email && (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Mail size={14} color="#64748B" /> {selectedFacility.email}
+                  <span className="flex items-center gap-2">
+                    <Mail size={14} /> {selectedFacility.email}
                   </span>
                 )}
                 {selectedFacility.latitude && selectedFacility.longitude && (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <MapPin size={14} color="#64748B" />
-                    {Number(selectedFacility.latitude).toFixed(4)}° N, {Number(selectedFacility.longitude).toFixed(4)}° E
+                  <span className="flex items-center gap-2">
+                    <MapPin size={14} />
+                    {Number(selectedFacility.latitude).toFixed(4)}° N,{' '}
+                    {Number(selectedFacility.longitude).toFixed(4)}° E
                   </span>
                 )}
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
-                <div style={{ padding: '12px', borderRadius: '10px', background: '#f8fbff', border: '1px solid #d1ddeb' }}>
-                  <span style={{ fontSize: '11px', color: '#526c88', fontWeight: 600, textTransform: 'uppercase' }}>
-                    Voluntary Donors
-                  </span>
-                  <div style={{ marginTop: '4px', fontSize: '13px', fontWeight: 700, color: '#0b203d' }}>
+              <div className="grid grid-cols-2 gap-3 mb-5">
+                <div className={`p-3 rounded-xl border ${nodeCardCls}`}>
+                  <span className="text-[10.5px] font-bold uppercase opacity-70">Voluntary Donors</span>
+                  <div className="mt-1 text-xs font-bold">
                     {selectedFacility.acceptsVoluntaryDonors
                       ? `Open (${selectedFacility.dailyDonorCapacity || 30}/day)`
                       : 'Not a Donor Hub'}
                   </div>
                 </div>
-                <div style={{ padding: '12px', borderRadius: '10px', background: '#f8fbff', border: '1px solid #d1ddeb' }}>
-                  <span style={{ fontSize: '11px', color: '#526c88', fontWeight: 600, textTransform: 'uppercase' }}>
-                    Total Units
-                  </span>
-                  <div style={{ fontSize: '18px', fontWeight: 800, color: '#0b203d', marginTop: '4px' }}>
-                    {selectedFacility.totalUnits ?? 0} units
-                  </div>
+                <div className={`p-3 rounded-xl border ${nodeCardCls}`}>
+                  <span className="text-[10.5px] font-bold uppercase opacity-70">Total Units</span>
+                  <div className="text-lg font-extrabold mt-0.5">{selectedFacility.totalUnits ?? 0} units</div>
                 </div>
               </div>
 
               {selectedFacility.inventory && (
-                <div style={{ marginBottom: '20px' }}>
-                  <h4 style={{ fontSize: '13px', fontWeight: 700, margin: '0 0 10px', color: '#0b203d' }}>
+                <div className="mb-5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider opacity-75 mb-2.5">
                     Blood Group Inventory Breakdown
                   </h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
+                  <div className="grid grid-cols-4 gap-2">
                     {BLOOD_TYPES.map((bt) => {
                       const count = Number(selectedFacility.inventory[bt] || 0);
                       return (
-                        <div key={bt} style={{ padding: '8px', borderRadius: '8px', border: '1px solid #d1ddeb', textAlign: 'center', background: count <= 2 ? '#FFF5F5' : '#FFFFFF' }}>
-                          <div style={{ fontSize: '12px', fontWeight: 800, color: count <= 2 ? '#DC2626' : '#0b203d' }}>{bt}</div>
-                          <div style={{ fontSize: '15px', fontWeight: 700, color: count <= 2 ? '#DC2626' : '#0b203d' }}>{count}</div>
+                        <div
+                          key={bt}
+                          className={`p-2 rounded-xl border text-center ${
+                            count <= 2
+                              ? darkMode
+                                ? 'bg-rose-950/40 border-rose-500/40 text-rose-300'
+                                : 'bg-rose-50 border-rose-200 text-rose-600'
+                              : nodeCardCls
+                          }`}
+                        >
+                          <div className="text-xs font-extrabold">{bt}</div>
+                          <div className="text-sm font-bold">{count}</div>
                         </div>
                       );
                     })}
@@ -448,14 +565,14 @@ export default function AdminRadarOverview({
                 </div>
               )}
 
-              <div style={{ display: 'flex', gap: '10px', marginTop: '24px' }}>
+              <div className="flex gap-2.5 mt-6">
                 <button
+                  type="button"
                   onClick={() => {
                     setSelectedFacility(null);
                     onNavigateTab('hospitals');
                   }}
-                  className="btn-primary"
-                  style={{ flex: 1 }}
+                  className="hospital-blue-button w-full justify-center"
                 >
                   Manage in Registry
                 </button>

@@ -6,8 +6,9 @@
  */
 
 import React, { useState } from 'react';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 import {
   Clock,
   ShieldCheck,
@@ -15,15 +16,16 @@ import {
   RefreshCw,
   LogOut,
   AlertCircle,
-  CheckCircle2,
-  Droplet
+  CheckCircle2
 } from 'lucide-react';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
+import PublicNavbar from '../components/common/PublicNavbar.jsx';
 
 export default function RegistrationPending() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, profile, refreshProfile, signOut } = useAuth();
+  const { darkMode } = useTheme();
 
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -78,40 +80,57 @@ export default function RegistrationPending() {
   };
 
   return (
-    <div className="min-h-screen bg-[#090D16] text-white flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden font-sans">
+    <div
+      className={`min-h-screen w-full flex flex-col justify-center items-center px-4 pt-24 pb-12 relative overflow-hidden font-sans transition-colors duration-300 ${
+        darkMode
+          ? 'bg-[#090D16] text-white'
+          : 'bg-gradient-to-b from-[#F4F8FF] via-white to-[#F4F8FF] text-slate-900'
+      }`}
+    >
+      <PublicNavbar />
+
       {/* Decorative backdrop glows */}
-      <div className="absolute top-1/4 -right-32 w-96 h-96 bg-amber-600/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 -left-32 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/4 -right-32 w-96 h-96 bg-amber-500/12 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-1/4 -left-32 w-96 h-96 bg-[#1D63FF]/15 rounded-full blur-3xl pointer-events-none" />
 
       <div className="w-full max-w-xl relative z-10">
-        {/* Brand header */}
-        <div className="flex flex-col items-center mb-8 text-center">
-          <Link to="/" className="flex items-center gap-2.5 mb-2 group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#DC2626] to-[#EF4444] flex items-center justify-center shadow-[0_0_20px_rgba(220,38,38,0.45)] group-hover:scale-105 transition-transform">
-              <Droplet className="w-5 h-5 text-white fill-white" />
-            </div>
-            <span className="text-2xl font-black tracking-tight text-white flex items-center gap-1">
-              Pulse<span className="text-[#DC2626]">Link</span>
-            </span>
-          </Link>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#111827] border border-[#1F2937] text-[10.5px] font-mono text-[#9CA3AF] uppercase tracking-wider">
-            <Clock className="w-3.5 h-3.5 text-amber-400" />
+        <div className="flex flex-col items-center mb-6 text-center">
+          <div
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-[11px] font-semibold uppercase tracking-wider shadow-xs ${
+              darkMode
+                ? 'bg-slate-900/80 border-slate-700 text-amber-300'
+                : 'bg-white border-amber-200 text-amber-700'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5 text-amber-500" />
             Regional Accreditation Gateway
           </div>
         </div>
 
         {/* Card Container */}
-        <div className="bg-[#111827] border border-[#1F2937] rounded-2xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl space-y-6">
+        <div
+          className={`rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl space-y-6 border ${
+            darkMode
+              ? 'bg-[#111827]/90 border-slate-800'
+              : 'bg-white/95 border-slate-200 shadow-[0_20px_60px_rgba(15,23,42,0.08)]'
+          }`}
+        >
           {/* Status Icon Header */}
           <div className="flex flex-col items-center text-center space-y-3">
-            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shadow-[0_0_24px_rgba(245,158,11,0.2)]">
-              <Clock className="w-8 h-8 text-amber-400 animate-pulse" />
+            <div
+              className={`w-16 h-16 rounded-2xl border flex items-center justify-center shadow-[0_0_24px_rgba(245,158,11,0.18)] ${
+                darkMode
+                  ? 'bg-amber-500/10 border-amber-500/30'
+                  : 'bg-amber-50 border-amber-200'
+              }`}
+            >
+              <Clock className="w-8 h-8 text-amber-500 animate-pulse" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              <h1 className={`text-xl sm:text-2xl font-extrabold tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
                 Facility Registration Under Review
               </h1>
-              <p className="text-xs text-[#9CA3AF] mt-1.5 max-w-md mx-auto leading-relaxed">
+              <p className={`text-xs mt-1.5 max-w-md mx-auto leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                 Your facility registration is under review by the Regional Health Bureau. You will receive access once credentials are confirmed.
               </p>
             </div>
@@ -120,45 +139,55 @@ export default function RegistrationPending() {
           {/* Notice Banner */}
           {notice && (
             <div
-              className={`p-3.5 rounded-xl text-xs flex items-start gap-2.5 animate-in slide-in-from-top-1 ${
+              className={`p-3.5 rounded-xl text-xs flex items-start gap-2.5 border ${
                 notice.type === 'success'
-                  ? 'bg-emerald-950/60 border border-emerald-500/40 text-emerald-200'
+                  ? darkMode ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
                   : notice.type === 'info'
-                  ? 'bg-blue-950/60 border border-blue-500/40 text-blue-200'
-                  : 'bg-red-950/60 border border-red-500/40 text-red-200'
+                    ? darkMode ? 'bg-blue-950/60 border-blue-500/40 text-blue-200' : 'bg-blue-50 border-blue-200 text-blue-800'
+                    : darkMode ? 'bg-red-950/60 border-red-500/40 text-red-200' : 'bg-red-50 border-red-200 text-red-800'
               }`}
             >
               {notice.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
               )}
               <div className="flex-1 leading-relaxed">{notice.text}</div>
             </div>
           )}
 
           {/* Facility Summary Panel */}
-          <div className="p-4 bg-[#090D16] border border-[#1F2937] rounded-xl space-y-3 text-xs">
-            <div className="text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-[#3B82F6]" />
+          <div
+            className={`p-4 border rounded-2xl space-y-3 text-xs ${
+              darkMode ? 'bg-[#090D16] border-slate-800' : 'bg-slate-50/90 border-slate-200'
+            }`}
+          >
+            <div className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-2 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              <Building2 className="w-4 h-4 text-[#1D63FF]" />
               Submitted Application Metadata
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div>
-                <span className="text-gray-500 text-[11px]">Facility Name:</span>
-                <div className="font-semibold text-white mt-0.5">{hospitalName}</div>
+                <span className={`text-[11px] ${darkMode ? 'text-slate-500' : 'text-slate-500'}`}>Facility Name:</span>
+                <div className={`font-semibold mt-0.5 ${darkMode ? 'text-white' : 'text-slate-900'}`}>{hospitalName}</div>
               </div>
               <div>
-                <span className="text-gray-500 text-[11px]">License ID:</span>
-                <div className="font-mono font-semibold text-[#22D3EE] mt-0.5">{licenseNumber}</div>
+                <span className={`text-[11px] ${darkMode ? 'text-slate-500' : 'text-slate-500'}`}>License ID:</span>
+                <div className="font-mono font-semibold text-[#1D63FF] mt-0.5">{licenseNumber}</div>
               </div>
               <div>
-                <span className="text-gray-500 text-[11px]">Representative:</span>
-                <div className="font-semibold text-white mt-0.5">{adminEmail}</div>
+                <span className={`text-[11px] ${darkMode ? 'text-slate-500' : 'text-slate-500'}`}>Representative:</span>
+                <div className={`font-semibold mt-0.5 ${darkMode ? 'text-white' : 'text-slate-900'}`}>{adminEmail}</div>
               </div>
               <div>
-                <span className="text-gray-500 text-[11px]">Verification Status:</span>
-                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-950/70 border border-amber-500/40 text-amber-300 font-mono text-[10px] mt-0.5">
+                <span className={`text-[11px] ${darkMode ? 'text-slate-500' : 'text-slate-500'}`}>Verification Status:</span>
+                <div
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-mono text-[10px] mt-0.5 ${
+                    darkMode
+                      ? 'bg-amber-950/70 border-amber-500/40 text-amber-300'
+                      : 'bg-amber-100/80 border-amber-300 text-amber-800'
+                  }`}
+                >
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
                   PENDING_STAFF_APPROVAL
                 </div>
@@ -167,22 +196,34 @@ export default function RegistrationPending() {
           </div>
 
           {/* Multi-Step Review Progress */}
-          <div className="space-y-3 pt-2">
-            <div className="text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider">
+          <div className="space-y-3 pt-1">
+            <div className={`text-[11px] font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
               Verification Pipeline
             </div>
             <div className="space-y-2.5">
-              <div className="flex items-center gap-3 p-2.5 rounded-lg bg-[#090D16]/60 border border-emerald-500/30 text-xs">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span className="text-emerald-200 font-medium">1. Facility Data & Geolocation Pin Submitted</span>
+              <div
+                className={`flex items-center gap-3 p-2.5 rounded-xl border text-xs ${
+                  darkMode ? 'bg-[#090D16]/60 border-emerald-500/30 text-emerald-200' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                }`}
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span className="font-medium">1. Facility Data &amp; Geolocation Pin Submitted</span>
               </div>
-              <div className="flex items-center gap-3 p-2.5 rounded-lg bg-[#090D16]/60 border border-amber-500/30 text-xs">
-                <Clock className="w-4 h-4 text-amber-400 shrink-0 animate-pulse" />
-                <span className="text-amber-200 font-medium">2. Regional Health Bureau MOH License Validation (Current Step)</span>
+              <div
+                className={`flex items-center gap-3 p-2.5 rounded-xl border text-xs ${
+                  darkMode ? 'bg-[#090D16]/60 border-amber-500/30 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-800'
+                }`}
+              >
+                <Clock className="w-4 h-4 text-amber-500 shrink-0 animate-pulse" />
+                <span className="font-medium">2. Regional Health Bureau MOH License Validation (Current Step)</span>
               </div>
-              <div className="flex items-center gap-3 p-2.5 rounded-lg bg-[#090D16]/60 border border-[#1F2937] text-xs text-gray-500">
-                <ShieldCheck className="w-4 h-4 shrink-0 text-gray-600" />
-                <span>3. Transfusion Command Console & Blood Inventory Activation</span>
+              <div
+                className={`flex items-center gap-3 p-2.5 rounded-xl border text-xs ${
+                  darkMode ? 'bg-[#090D16]/60 border-slate-800 text-slate-500' : 'bg-slate-50 border-slate-200 text-slate-400'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>3. Transfusion Command Console &amp; Blood Inventory Activation</span>
               </div>
             </div>
           </div>
@@ -193,7 +234,7 @@ export default function RegistrationPending() {
               type="button"
               onClick={handleCheckStatus}
               disabled={refreshing}
-              className="flex-1 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-bold py-3 rounded-xl transition-all shadow-[0_0_16px_rgba(37,99,235,0.35)] flex items-center justify-center gap-2 cursor-pointer"
+              className="flex-1 bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 disabled:opacity-50 text-white text-xs font-bold py-3 rounded-full transition-all shadow-[0_10px_24px_rgba(29,99,255,0.3)] flex items-center justify-center gap-2 cursor-pointer"
             >
               {refreshing ? (
                 <LoadingSpinner size="sm" />
@@ -208,7 +249,11 @@ export default function RegistrationPending() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="px-4 py-3 rounded-xl bg-[#090D16] hover:bg-[#182233] border border-[#1F2937] text-xs font-semibold text-gray-300 hover:text-white transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className={`px-5 py-3 rounded-full border text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer ${
+                darkMode
+                  ? 'bg-[#090D16] hover:bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                  : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700 hover:text-slate-900'
+              }`}
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out</span>

@@ -1,0 +1,571 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   PulseLink Shared Portal Theme (Phase 1)
+   Unifies Donor, Hospital/Mini Blood Bank, and Central Bank Admin portals
+   with the Landing Page's Cobalt Blue + Daylight/Midnight Glass aesthetic.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.personal-dashboard.portal-shell,
+.admin-portal.portal-shell {
+  --portal-bg: linear-gradient(135deg, #f4f8ff 0%, #ffffff 48%, #eef5ff 100%);
+  --portal-surface: rgba(255, 255, 255, 0.92);
+  --portal-surface-solid: #ffffff;
+  --portal-surface-muted: #f4f8ff;
+  --portal-border: rgba(203, 213, 225, 0.85);
+  --portal-ink: #0f172a;
+  --portal-muted: #475569;
+  --portal-cobalt: linear-gradient(95deg, #0b5fff, #1d63ff);
+  --portal-topbar-bg: rgba(255, 255, 255, 0.86);
+  --portal-sidebar-bg: linear-gradient(160deg, #081533 0%, #0b2256 55%, #071430 100%);
+  --portal-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  background: var(--portal-bg);
+  color: var(--portal-ink);
+  transition: background 0.3s ease, color 0.3s ease;
+}
+
+.personal-dashboard.portal-shell.portal-dark,
+.admin-portal.portal-shell.portal-dark {
+  --portal-bg: linear-gradient(135deg, #090d16 0%, #0d1526 55%, #090d16 100%);
+  --portal-surface: rgba(17, 24, 39, 0.88);
+  --portal-surface-solid: #111827;
+  --portal-surface-muted: #162033;
+  --portal-border: rgba(51, 65, 85, 0.72);
+  --portal-ink: #f1f5f9;
+  --portal-muted: #94a3b8;
+  --portal-topbar-bg: rgba(9, 13, 22, 0.86);
+  --portal-sidebar-bg: linear-gradient(165deg, #060a14 0%, #0b1630 60%, #070c18 100%);
+  --portal-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+  color-scheme: dark;
+}
+
+/* Unified Frosted Sidebar */
+.personal-dashboard.portal-shell .donor-sidebar,
+.admin-portal.portal-shell .admin-sidebar {
+  background: var(--portal-sidebar-bg);
+  border-right: 1px solid rgba(59, 130, 246, 0.18);
+  box-shadow: 8px 0 32px rgba(4, 12, 38, 0.22);
+}
+
+.personal-dashboard.portal-shell .donor-brand,
+.admin-portal.portal-shell .admin-brand-link {
+  padding: 6px 8px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  margin-bottom: 18px;
+}
+
+.personal-dashboard.portal-shell .donor-sidebar nav a,
+.admin-portal.portal-shell .admin-nav-item {
+  border-radius: 12px;
+  transition: background 0.2s ease, transform 0.18s ease, box-shadow 0.2s ease;
+}
+
+.personal-dashboard.portal-shell .donor-sidebar nav a:hover,
+.admin-portal.portal-shell .admin-nav-item:hover {
+  background: rgba(59, 130, 246, 0.14);
+  transform: translateX(2px);
+}
+
+.personal-dashboard.portal-shell .donor-sidebar nav a.active,
+.admin-portal.portal-shell .admin-nav-item.active {
+  background: var(--portal-cobalt);
+  box-shadow: 0 8px 20px rgba(29, 99, 255, 0.35);
+}
+
+/* Frosted Sticky Topbar matching Landing Page Header */
+.personal-dashboard.portal-shell .donor-topbar,
+.admin-portal.portal-shell .admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 74px;
+  background: var(--portal-topbar-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--portal-border);
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05);
+  transition: background 0.3s ease, border-color 0.3s ease;
+}
+
+.personal-dashboard.portal-shell.portal-dark .donor-topbar,
+.admin-portal.portal-shell.portal-dark .admin-topbar {
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.42);
+}
+
+.portal-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.portal-home-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--portal-border);
+  background: var(--portal-surface);
+  color: var(--portal-ink);
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.portal-home-pill:hover {
+  border-color: #1d63ff;
+  color: #1d63ff;
+  transform: translateY(-1px);
+}
+
+.portal-dark .portal-home-pill:hover {
+  color: #60a5fa;
+  border-color: #3b82f6;
+}
+
+/* Workspace Background */
+.admin-portal.portal-shell .admin-workspace {
+  background: transparent;
+}
+
+/* Search Input Cohesion */
+.personal-dashboard.portal-shell .donor-search,
+.admin-portal.portal-shell .admin-search-input {
+  background: var(--portal-surface);
+  border-color: var(--portal-border);
+  color: var(--portal-ink);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.3s ease;
+}
+
+.personal-dashboard.portal-shell .donor-search:focus-within,
+.admin-portal.portal-shell .admin-search-input:focus {
+  border-color: #1d63ff;
+  box-shadow: 0 0 0 3px rgba(29, 99, 255, 0.14);
+}
+
+.personal-dashboard.portal-shell.portal-dark .donor-search input,
+.personal-dashboard.portal-shell.portal-dark .donor-search,
+.admin-portal.portal-shell.portal-dark .admin-search-input {
+  color: #f1f5f9;
+}
+
+.personal-dashboard.portal-shell.portal-dark .donor-search input::placeholder,
+.admin-portal.portal-shell.portal-dark .admin-search-input::placeholder {
+  color: #64748b;
+}
+
+/* Elevated Interactive Cards & Panels */
+.personal-dashboard.portal-shell .donor-stat,
+.personal-dashboard.portal-shell .donor-panel,
+.personal-dashboard.portal-shell .hospital-kpi,
+.personal-dashboard.portal-shell .donor-detail,
+.personal-dashboard.portal-shell .portal-request,
+.personal-dashboard.portal-shell .portal-hospital,
+.personal-dashboard.portal-shell .portal-appointment,
+.personal-dashboard.portal-shell .portal-screening,
+.personal-dashboard.portal-shell .portal-profile,
+.personal-dashboard.portal-shell .portal-settings section,
+.personal-dashboard.portal-shell .hospital-dispatch-list > article,
+.admin-portal.portal-shell .admin-panel,
+.admin-portal.portal-shell .hospital-kpi {
+  border-radius: 18px;
+  border-color: var(--portal-border);
+  box-shadow: var(--portal-shadow);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease, background 0.3s ease;
+}
+
+.personal-dashboard.portal-shell .donor-stat:hover,
+.personal-dashboard.portal-shell .hospital-kpi:hover,
+.personal-dashboard.portal-shell .portal-request:hover,
+.personal-dashboard.portal-shell .portal-hospital:hover,
+.admin-portal.portal-shell .hospital-kpi:hover {
+  transform: translateY(-2px);
+  border-color: rgba(29, 99, 255, 0.38);
+  box-shadow: 0 16px 36px rgba(29, 99, 255, 0.1);
+}
+
+/* Cobalt Panel Headers */
+.personal-dashboard.portal-shell .donor-panel-heading {
+  background: linear-gradient(100deg, #0b2256 0%, #143d99 60%, #1d63ff 100%);
+}
+
+/* Primary CTA Buttons aligned to Landing Page Cobalt Pill */
+.personal-dashboard.portal-shell .hospital-blue-button,
+.admin-portal.portal-shell .hospital-blue-button {
+  background: var(--portal-cobalt) !important;
+  border-color: transparent !important;
+  border-radius: 9999px !important;
+  padding: 9px 16px !important;
+  box-shadow: 0 8px 20px rgba(29, 99, 255, 0.28);
+  transition: transform 0.18s ease, filter 0.18s ease !important;
+}
+
+.personal-dashboard.portal-shell .hospital-blue-button:hover,
+.admin-portal.portal-shell .hospital-blue-button:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   DARK MODE OVERRIDES FOR ALL 3 PORTALS
+   ─────────────────────────────────────────────────────────────────────────── */
+.portal-dark .donor-panel,
+.portal-dark .donor-detail,
+.portal-dark .portal-request,
+.portal-dark .portal-hospital,
+.portal-dark .portal-screening,
+.portal-dark .portal-profile,
+.portal-dark .portal-settings section,
+.portal-dark .hospital-dispatch-list > article,
+.portal-dark .portal-modal,
+.portal-dark .admin-panel,
+.portal-dark .admin-card,
+.portal-dark .admin-table-card,
+.portal-dark .hospital-stock-grid > article {
+  background: var(--portal-surface-solid) !important;
+  color: var(--portal-ink) !important;
+  border-color: var(--portal-border) !important;
+}
+
+.portal-dark .donor-stat,
+.portal-dark .hospital-kpi,
+.portal-dark .portal-kpis > div,
+.portal-dark .portal-appointment {
+  background: linear-gradient(145deg, #111827, #162033) !important;
+  color: var(--portal-ink) !important;
+  border-color: var(--portal-border) !important;
+}
+
+.portal-dark .donor-stat.rose,
+.portal-dark .hospital-kpi.dispatch {
+  background: linear-gradient(145deg, #1b111c, #241320) !important;
+  border-color: rgba(239, 68, 68, 0.32) !important;
+}
+
+.portal-dark .donor-stat.mint,
+.portal-dark .hospital-kpi.health {
+  background: linear-gradient(145deg, #0f1b2d, #132238) !important;
+  border-color: rgba(59, 130, 246, 0.28) !important;
+}
+
+.portal-dark .donor-ring > div,
+.portal-dark .hospital-progress-ring > div,
+.portal-dark .hospital-gauge > div {
+  background: #111827 !important;
+  color: #f8fafc !important;
+}
+
+.portal-dark h1,
+.portal-dark h2,
+.portal-dark h3,
+.portal-dark strong,
+.portal-dark .hospital-kpi strong,
+.portal-dark .donor-account strong {
+  color: #f8fafc;
+}
+
+.portal-dark p,
+.portal-dark small,
+.portal-dark .portal-page-title p,
+.portal-dark .donor-stat small,
+.portal-dark .donor-account small,
+.portal-dark .hospital-page-heading p,
+.portal-dark .hospital-section-actions p {
+  color: #94a3b8;
+}
+
+.portal-dark .donor-secondary,
+.portal-dark .hospital-selector,
+.portal-dark .donor-status,
+.portal-dark .donor-segments,
+.portal-dark .hospital-map-tools,
+.portal-dark .hospital-map-note,
+.portal-dark .hospital-stock-actions,
+.portal-dark .donor-demo-label,
+.portal-dark .portal-tip {
+  background: #162033 !important;
+  border-color: var(--portal-border) !important;
+  color: #e2e8f0 !important;
+}
+
+.portal-dark .hospital-selector select,
+.portal-dark .hospital-map-tools select,
+.portal-dark .portal-form input,
+.portal-dark .portal-form select,
+.portal-dark .portal-form textarea,
+.portal-dark .portal-toolbar > input {
+  background: #090d16 !important;
+  border-color: var(--portal-border) !important;
+  color: #f1f5f9 !important;
+}
+
+.portal-dark .hospital-verification-details {
+  background: #162033 !important;
+  border-color: var(--portal-border) !important;
+  color: #e2e8f0 !important;
+}
+
+.portal-dark .donor-notifications,
+.portal-dark .donor-menu,
+.portal-dark .admin-menu-toggle,
+.portal-dark .hospital-sync button {
+  color: #e2e8f0;
+}
+
+.portal-dark .donor-top-availability {
+  border-left-color: var(--portal-border);
+}
+
+.portal-dark .donor-text-link,
+.portal-dark .donor-hospital-list a,
+.portal-dark .portal-hospital a {
+  color: #60a5fa;
+}
+
+.portal-dark .donor-emergency {
+  background: rgba(127, 29, 29, 0.28);
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+.portal-dark .donor-emergency small {
+  color: #fda4af;
+}
+
+.portal-dark .donor-history .personal-history > div:nth-child(2),
+.portal-dark .personal-receipts td {
+  background: #111827 !important;
+  color: #e2e8f0 !important;
+  border-color: #1e293b !important;
+}
+
+.portal-dark .donor-history .personal-history thead tr,
+.portal-dark .personal-receipts th {
+  background: #162033 !important;
+  color: #cbd5e1 !important;
+  border-color: #1e293b !important;
+}
+
+.portal-dark .donor-history .personal-history tbody tr:hover,
+.portal-dark .personal-receipts tbody tr:hover {
+  background: #182235 !important;
+}
+
+.portal-dark .leaflet-tile-pane {
+  filter: brightness(0.62) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) brightness(0.68) !important;
+}
+
+.portal-dark .leaflet-control-zoom a {
+  background: #111827 !important;
+  color: #e2e8f0 !important;
+  border-color: #334155 !important;
+}
+
+/* Admin Drawer & Global Search Dark Mode */
+.admin-portal.portal-shell.portal-dark .admin-drawer,
+.admin-portal.portal-shell.portal-dark .admin-search-dropdown,
+.admin-portal.portal-shell.portal-dark .admin-modal {
+  background: rgba(17, 24, 39, 0.96) !important;
+  color: #f1f5f9 !important;
+  border-color: rgba(51, 65, 85, 0.8) !important;
+}
+
+.admin-portal.portal-shell.portal-dark .admin-drawer-header,
+.admin-portal.portal-shell.portal-dark .admin-search-group-title {
+  background: #0d1526 !important;
+  border-color: rgba(51, 65, 85, 0.7) !important;
+  color: #94a3b8 !important;
+}
+
+.admin-portal.portal-shell.portal-dark .admin-search-result-item {
+  border-color: rgba(51, 65, 85, 0.45) !important;
+  color: #f1f5f9 !important;
+}
+
+.admin-portal.portal-shell.portal-dark .admin-search-result-item:hover {
+  background: rgba(29, 99, 255, 0.16) !important;
+}
+
+.admin-portal.portal-shell.portal-dark .admin-table-card,
+.admin-portal.portal-shell.portal-dark .admin-filter-bar,
+.admin-portal.portal-shell.portal-dark .admin-panel {
+  background: #111827 !important;
+  border-color: rgba(51, 65, 85, 0.72) !important;
+  color: #f1f5f9 !important;
+}
+
+.admin-portal.portal-shell.portal-dark .admin-table th {
+  background: #162033 !important;
+  color: #cbd5e1 !important;
+  border-color: #1e293b !important;
+}
+
+.admin-portal.portal-shell.portal-dark .admin-table td {
+  color: #e2e8f0 !important;
+  border-color: #1e293b !important;
+}
+
+.admin-portal.portal-shell.portal-dark .admin-table tr:hover td {
+  background: #182235 !important;
+}
+
+.admin-portal.portal-shell.portal-dark .admin-input,
+.admin-portal.portal-shell.portal-dark .admin-select {
+  background: #090d16 !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+@media (max-width: 1050px) {
+  .portal-home-pill span {
+    display: none;
+  }
+  .portal-home-pill {
+    padding: 7px 9px;
+  }
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   COMPREHENSIVE MOBILE & TABLET RESPONSIVENESS (ALL 3 PORTALS)
+   ─────────────────────────────────────────────────────────────────────────── */
+.personal-dashboard.portal-shell,
+.admin-portal.portal-shell {
+  overflow-x: clip;
+}
+
+.admin-topbar-account {
+  border-left: 1px solid var(--portal-border);
+  padding-left: 14px;
+}
+
+.admin-reserve-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+.admin-radar-map-box {
+  height: 390px !important;
+}
+
+@media (max-width: 900px) {
+  .admin-portal.portal-shell .admin-topbar {
+    padding: 0 14px;
+    gap: 10px;
+  }
+  .admin-portal.portal-shell .admin-topbar-left {
+    min-width: 0;
+    gap: 10px;
+  }
+  .admin-portal.portal-shell .admin-topbar-right {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .admin-portal.portal-shell .admin-topbar-right .hospital-sync small {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Sleek non-overflowing mobile topbar across Donor & Hospital portals */
+  .personal-dashboard.portal-shell .donor-topbar,
+  .personal-dashboard.portal-shell.hospital-portal .donor-topbar {
+    height: 64px;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .personal-dashboard.portal-shell .donor-search {
+    min-width: 0;
+    flex: 1 1 auto;
+    padding: 7px 10px;
+    gap: 7px;
+  }
+
+  .personal-dashboard.portal-shell .donor-search svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+  }
+
+  .personal-dashboard.portal-shell .donor-main,
+  .personal-dashboard.portal-shell.hospital-portal .donor-main {
+    padding: 16px 12px 24px;
+  }
+
+  /* Admin mobile topbar */
+  .admin-portal.portal-shell .admin-topbar {
+    height: 64px;
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .admin-portal.portal-shell .admin-search-input {
+    height: 38px;
+    font-size: 12px;
+    padding: 6px 28px 6px 32px;
+  }
+
+  .admin-portal.portal-shell .admin-topbar-right .hospital-sync > span {
+    display: none;
+  }
+
+  .admin-topbar-account {
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  .admin-topbar-account > span:last-child {
+    display: none;
+  }
+
+  .admin-portal.portal-shell .admin-main {
+    padding: 16px 12px 24px;
+  }
+
+  .portal-topbar-actions {
+    gap: 6px;
+  }
+
+  .portal-home-pill {
+    padding: 7px;
+    width: 34px;
+    height: 34px;
+    justify-content: center;
+  }
+
+  /* Hospital section headers & map tools */
+  .hospital-section-actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .hospital-map-tools {
+    padding: 10px 12px;
+  }
+
+  .hospital-panel .donor-map,
+  .hospital-map-panel .donor-map,
+  .personal-dashboard.portal-shell .donor-map,
+  .admin-radar-map-box {
+    height: 290px !important;
+  }
+
+  /* Admin reserve matrix & drawer */
+  .admin-reserve-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .admin-drawer {
+    max-width: 100vw;
+  }
+
+  .admin-drawer-header,
+  .admin-drawer-body {
+    padding: 16px;
+  }
+
+  .personal-dashboard.portal-shell .donor-detail dl {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}

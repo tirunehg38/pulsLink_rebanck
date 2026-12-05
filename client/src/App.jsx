@@ -14,6 +14,7 @@ import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import { useSocket } from './context/SocketContext.jsx';
 import Navbar from './components/common/Navbar.jsx';
+import RouteExperience from './components/common/RouteExperience.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import LoadingSpinner from './components/common/LoadingSpinner.jsx';
 import AuthView from './views/AuthView.jsx';
@@ -235,7 +236,9 @@ function RootRedirect() {
 
 export default function App() {
   return (
-    <Routes>
+    <>
+      <RouteExperience />
+      <Routes>
       {/* ─────────────────────────────────────────────────────────────
           1. PUBLIC AUTHENTICATION ROUTES
          ───────────────────────────────────────────────────────────── */}
@@ -330,5 +333,6 @@ export default function App() {
       <Route path="/" element={<RootRedirect />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

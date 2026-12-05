@@ -26,15 +26,17 @@ import {
   ArrowRight,
   RefreshCw,
   LogOut,
-  Hospital,
-  Droplet
+  Hospital
 } from 'lucide-react';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
+import PublicNavbar from '../components/common/PublicNavbar.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 
 export default function AuthView({ initialMode = 'login' }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const { darkMode } = useTheme();
 
   // Mode can be: 'login' | 'signup' | 'check-email' | 'callback' | 'forgot-password' | 'reset-password' | 'access-denied'
   const mode = initialMode || 'login';
@@ -260,7 +262,7 @@ export default function AuthView({ initialMode = 'login' }) {
         try {
           const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
           if (exchangeError) throw exchangeError;
-        } catch {
+        } catch (err) {
           if (active) {
             setError(err.message || 'Security verification token invalid or expired.');
             setLoading(false);
@@ -317,34 +319,69 @@ export default function AuthView({ initialMode = 'login' }) {
   // RENDER SECTIONS
   // ─────────────────────────────────────────────────────────────
 
+  const fieldCls = `w-full border text-xs rounded-xl pl-10 pr-3.5 py-2.5 transition-colors outline-none ${
+    darkMode
+      ? 'bg-[#090D16] border-slate-700/80 focus:border-[#1D63FF] focus:ring-1 focus:ring-[#1D63FF] text-white placeholder:text-slate-500'
+      : 'bg-white border-slate-200 focus:border-[#1D63FF] focus:ring-2 focus:ring-blue-500/15 text-slate-900 placeholder:text-slate-400'
+  }`;
+
+  const primaryBtnCls =
+    'w-full mt-2 bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 disabled:opacity-50 text-white text-xs font-bold py-3 rounded-full transition-all shadow-[0_10px_24px_rgba(29,99,255,0.3)] flex items-center justify-center gap-2 cursor-pointer';
+
+  const secondaryBtnCls = `w-full text-xs font-semibold py-2.5 rounded-full border transition-all flex items-center justify-center gap-2 cursor-pointer ${
+    darkMode
+      ? 'bg-[#090D16] hover:bg-slate-800 text-slate-200 border-slate-700'
+      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+  }`;
+
+  const labelCls = `block text-xs font-semibold mb-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-700'}`;
+  const mutedCls = darkMode ? 'text-slate-400' : 'text-slate-600';
+  const headingCls = `text-lg font-extrabold tracking-tight ${darkMode ? 'text-white' : 'text-[#0F172A]'}`;
+
   return (
-    <div className="min-h-screen bg-[#090D16] text-white flex flex-col justify-center items-center px-4 py-8 font-sans selection:bg-red-500/25 selection:text-white">
-      {/* Brand Header */}
-      <div className="flex flex-col items-center mb-8">
-        <div className="w-12 h-12 rounded-2xl bg-[#DC2626] flex items-center justify-center shadow-[0_0_24px_rgba(220,38,38,0.45)] ring-1 ring-red-400/30 mb-3">
-          <Droplet className="w-6 h-6 text-white fill-white" />
-        </div>
-        <h1 className="text-2xl font-bold tracking-tight text-white">PulseLink</h1>
-        <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-[#9CA3AF] mt-1">
-          BAHIR DAR / BLOOD RESPONSE COMMAND
-        </p>
-      </div>
+    <div
+      className={`min-h-screen flex flex-col justify-center items-center px-4 pt-24 pb-10 font-sans relative overflow-hidden transition-colors duration-300 ${
+        darkMode
+          ? 'bg-[#090D16] text-white'
+          : 'bg-gradient-to-b from-[#F4F8FF] via-white to-[#F4F8FF] text-slate-900'
+      }`}
+    >
+      <PublicNavbar />
+
+      <div className="pointer-events-none absolute top-24 -right-32 w-80 h-80 rounded-full bg-[#1D63FF]/15 blur-3xl" />
+      <div className="pointer-events-none absolute bottom-16 -left-32 w-80 h-80 rounded-full bg-sky-400/15 blur-3xl" />
 
       {/* Main Auth Card */}
-      <div className="w-full max-w-md bg-[#111827] border border-[#1F2937] rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div
+        className={`w-full max-w-md border rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl relative z-10 overflow-hidden pl-modal-pop ${
+          darkMode
+            ? 'bg-[#111827]/90 border-slate-800'
+            : 'bg-white/95 border-slate-200 shadow-[0_20px_60px_rgba(15,23,42,0.08)]'
+        }`}
+      >
         
         {/* Error Notification */}
         {error && (
-          <div className="mb-5 p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs flex items-start gap-2.5 animate-in slide-in-from-top-1">
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+          <div
+            className={`mb-5 p-3 rounded-2xl border text-xs flex items-start gap-2.5 ${
+              darkMode ? 'bg-red-950/60 border-red-500/40 text-red-200' : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
             <div className="flex-1 leading-relaxed">{error}</div>
           </div>
         )}
 
         {/* Success Notification */}
         {successMessage && (
-          <div className="mb-5 p-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-xs flex items-start gap-2.5 animate-in slide-in-from-top-1">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+          <div
+            className={`mb-5 p-3 rounded-2xl border text-xs flex items-start gap-2.5 ${
+              darkMode
+                ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
             <div className="flex-1 leading-relaxed">{successMessage}</div>
           </div>
         )}
@@ -353,67 +390,61 @@ export default function AuthView({ initialMode = 'login' }) {
         {mode === 'login' && (
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-1">
-              <h2 className="text-lg font-bold text-white tracking-tight">Sign In to PulseLink</h2>
-              <p className="text-xs text-[#9CA3AF]">
+              <h2 className={headingCls}>Sign In to PulseLink</h2>
+              <p className={`text-xs ${mutedCls}`}>
                 Access clinical operations, donor dispatch, or system administration.
               </p>
             </div>
 
             <div className="space-y-3 pt-2">
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-                  Email Address
-                </label>
+                <label className={labelCls}>Email Address</label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3" />
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="officer@felegehiwot.gov.et"
-                    className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#EF4444] focus:ring-1 focus:ring-[#EF4444] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 transition-colors placeholder:text-gray-600 outline-none"
+                    className={fieldCls}
                   />
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-gray-300">
+                  <label className={`text-xs font-semibold ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
                     Password
                   </label>
                   <Link
                     to="/forgot-password"
-                    className="text-[11px] text-[#22D3EE] hover:underline"
+                    className="text-[11px] font-semibold text-[#1D63FF] hover:underline"
                   >
                     Forgot password?
                   </Link>
                 </div>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
                     type="password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••••••"
-                    className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#EF4444] focus:ring-1 focus:ring-[#EF4444] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 transition-colors placeholder:text-gray-600 outline-none"
+                    className={fieldCls}
                   />
                 </div>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full mt-2 bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-xs font-bold py-3 rounded-xl transition-all shadow-[0_0_16px_rgba(220,38,38,0.35)] flex items-center justify-center gap-2 cursor-pointer"
-            >
+            <button type="submit" disabled={loading} className={primaryBtnCls}>
               {loading ? <LoadingSpinner size="sm" /> : <span>Sign In</span>}
             </button>
 
-            <div className="pt-2 text-center text-xs text-[#9CA3AF]">
+            <div className={`pt-2 text-center text-xs ${mutedCls}`}>
               <span>Need a donor account? </span>
-              <Link to="/signup" className="text-[#22D3EE] font-semibold hover:underline">
+              <Link to="/signup" className="text-[#1D63FF] font-semibold hover:underline">
                 Create Account
               </Link>
             </div>
@@ -424,95 +455,83 @@ export default function AuthView({ initialMode = 'login' }) {
         {mode === 'signup' && (
           <form onSubmit={handleSignup} className="space-y-4">
             <div className="space-y-1">
-              <h2 className="text-lg font-bold text-white tracking-tight">Create PulseLink Account</h2>
-              <p className="text-xs text-[#9CA3AF]">
+              <h2 className={headingCls}>Create PulseLink Account</h2>
+              <p className={`text-xs ${mutedCls}`}>
                 Register to receive emergency blood alerts and save lives in Bahir Dar.
               </p>
             </div>
 
             <div className="space-y-3 pt-2">
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-                  Full Name
-                </label>
+                <label className={labelCls}>Full Name</label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3" />
+                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
                     type="text"
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Abebe Bikila"
-                    className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#EF4444] focus:ring-1 focus:ring-[#EF4444] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 transition-colors placeholder:text-gray-600 outline-none"
+                    className={fieldCls}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-                  Email Address
-                </label>
+                <label className={labelCls}>Email Address</label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3" />
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="donor@example.com"
-                    className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#EF4444] focus:ring-1 focus:ring-[#EF4444] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 transition-colors placeholder:text-gray-600 outline-none"
+                    className={fieldCls}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-                  Phone Number (Optional)
-                </label>
+                <label className={labelCls}>Phone Number (Optional)</label>
                 <div className="relative">
-                  <Phone className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3" />
+                  <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+251911223344"
-                    className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#EF4444] focus:ring-1 focus:ring-[#EF4444] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 transition-colors placeholder:text-gray-600 outline-none font-mono"
+                    className={`${fieldCls} font-mono`}
                   />
                 </div>
-                <span className="text-[10px] text-[#6B7280] mt-1 block">
+                <span className={`text-[10px] mt-1 block ${mutedCls}`}>
                   International E.164 format for emergency SMS dispatches.
                 </span>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-                  Password
-                </label>
+                <label className={labelCls}>Password</label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
                     type="password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="At least 6 characters"
-                    className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#EF4444] focus:ring-1 focus:ring-[#EF4444] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 transition-colors placeholder:text-gray-600 outline-none"
+                    className={fieldCls}
                   />
                 </div>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full mt-2 bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-xs font-bold py-3 rounded-xl transition-all shadow-[0_0_16px_rgba(220,38,38,0.35)] flex items-center justify-center gap-2 cursor-pointer"
-            >
+            <button type="submit" disabled={loading} className={primaryBtnCls}>
               {loading ? <LoadingSpinner size="sm" /> : <span>Create Account</span>}
             </button>
 
-            <div className="pt-2 text-center text-xs text-[#9CA3AF]">
+            <div className={`pt-2 text-center text-xs ${mutedCls}`}>
               <span>Already registered? </span>
-              <Link to="/login" className="text-[#22D3EE] font-semibold hover:underline">
+              <Link to="/login" className="text-[#1D63FF] font-semibold hover:underline">
                 Sign In
               </Link>
             </div>
@@ -522,21 +541,25 @@ export default function AuthView({ initialMode = 'login' }) {
         {/* 3. CHECK EMAIL SCREEN */}
         {mode === 'check-email' && (
           <div className="text-center space-y-4 py-2">
-            <div className="w-12 h-12 rounded-full bg-cyan-950/60 border border-cyan-800 text-[#22D3EE] flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-blue-500/15 border border-blue-500/30 text-[#1D63FF] flex items-center justify-center mx-auto">
               <Mail className="w-6 h-6 animate-pulse" />
             </div>
 
             <div className="space-y-1.5">
-              <h2 className="text-lg font-bold text-white tracking-tight">Check Your Inbox</h2>
-              <p className="text-xs text-gray-300">
+              <h2 className={headingCls}>Check Your Inbox</h2>
+              <p className={`text-xs ${mutedCls}`}>
                 We have dispatched a verification link to:
               </p>
-              <p className="text-xs font-mono font-bold text-[#22D3EE] bg-[#090D16] py-1.5 px-3 rounded-lg border border-[#1F2937] break-all">
+              <p
+                className={`text-xs font-mono font-bold text-[#1D63FF] py-1.5 px-3 rounded-xl border break-all ${
+                  darkMode ? 'bg-[#090D16] border-slate-800' : 'bg-blue-50 border-blue-200'
+                }`}
+              >
                 {email || searchParams.get('email') || 'your email address'}
               </p>
             </div>
 
-            <p className="text-[11px] text-[#9CA3AF] leading-relaxed">
+            <p className={`text-[11px] leading-relaxed ${mutedCls}`}>
               Click the link in the message to activate your session and access the regional emergency network.
             </p>
 
@@ -545,7 +568,7 @@ export default function AuthView({ initialMode = 'login' }) {
                 type="button"
                 onClick={handleResendConfirmation}
                 disabled={loading || resendCooldown > 0}
-                className="w-full bg-[#182233] hover:bg-[#1E293B] disabled:opacity-50 text-white text-xs font-semibold py-2.5 rounded-xl border border-[#374151] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className={secondaryBtnCls}
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span>
@@ -557,7 +580,7 @@ export default function AuthView({ initialMode = 'login' }) {
 
               <Link
                 to="/login"
-                className="block text-xs text-[#9CA3AF] hover:text-white transition-colors"
+                className="block text-xs font-semibold text-[#1D63FF] hover:underline"
               >
                 Return to Sign In
               </Link>
@@ -570,25 +593,29 @@ export default function AuthView({ initialMode = 'login' }) {
           <div className="text-center space-y-4 py-4">
             {loading ? (
               <>
-                <LoadingSpinner size="lg" className="mx-auto text-[#22D3EE]" />
+                <LoadingSpinner size="lg" className="mx-auto text-[#1D63FF]" />
                 <div className="space-y-1">
-                  <h3 className="text-sm font-bold text-white">Verifying Telemetry Credentials</h3>
-                  <p className="text-xs text-[#9CA3AF]">
+                  <h3 className={`text-sm font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                    Verifying Telemetry Credentials
+                  </h3>
+                  <p className={`text-xs ${mutedCls}`}>
                     Synchronizing your authentication session with PulseLink...
                   </p>
                 </div>
               </>
             ) : error ? (
               <div className="space-y-3">
-                <div className="w-10 h-10 rounded-full bg-red-950/60 border border-red-500/40 text-red-400 flex items-center justify-center mx-auto">
+                <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/40 text-red-500 flex items-center justify-center mx-auto">
                   <AlertCircle className="w-5 h-5" />
                 </div>
-                <h3 className="text-sm font-bold text-white">Verification Incomplete</h3>
-                <p className="text-xs text-red-300 leading-relaxed">{error}</p>
+                <h3 className={`text-sm font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                  Verification Incomplete
+                </h3>
+                <p className="text-xs text-red-500 leading-relaxed">{error}</p>
                 <div className="pt-2">
                   <Link
                     to="/login"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#DC2626] text-white text-xs font-semibold"
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] text-white text-xs font-semibold"
                   >
                     <span>Proceed to Sign In</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -603,39 +630,33 @@ export default function AuthView({ initialMode = 'login' }) {
         {mode === 'forgot-password' && (
           <form onSubmit={handleForgotPassword} className="space-y-4">
             <div className="space-y-1">
-              <h2 className="text-lg font-bold text-white tracking-tight">Password Recovery</h2>
-              <p className="text-xs text-[#9CA3AF]">
+              <h2 className={headingCls}>Password Recovery</h2>
+              <p className={`text-xs ${mutedCls}`}>
                 Enter your verified email address to receive password reset instructions.
               </p>
             </div>
 
             <div className="pt-2">
-              <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-                Email Address
-              </label>
+              <label className={labelCls}>Email Address</label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3" />
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@organization.gov.et"
-                  className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#EF4444] focus:ring-1 focus:ring-[#EF4444] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 transition-colors placeholder:text-gray-600 outline-none"
+                  className={fieldCls}
                 />
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full mt-2 bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-xs font-bold py-3 rounded-xl transition-all shadow-[0_0_16px_rgba(220,38,38,0.35)] flex items-center justify-center gap-2 cursor-pointer"
-            >
+            <button type="submit" disabled={loading} className={primaryBtnCls}>
               {loading ? <LoadingSpinner size="sm" /> : <span>Send Recovery Email</span>}
             </button>
 
             <div className="pt-2 text-center text-xs">
-              <Link to="/login" className="text-[#9CA3AF] hover:text-white transition-colors">
+              <Link to="/login" className="text-[#1D63FF] font-semibold hover:underline">
                 Back to Sign In
               </Link>
             </div>
@@ -646,53 +667,45 @@ export default function AuthView({ initialMode = 'login' }) {
         {mode === 'reset-password' && (
           <form onSubmit={handleResetPassword} className="space-y-4">
             <div className="space-y-1">
-              <h2 className="text-lg font-bold text-white tracking-tight">Set New Password</h2>
-              <p className="text-xs text-[#9CA3AF]">
+              <h2 className={headingCls}>Set New Password</h2>
+              <p className={`text-xs ${mutedCls}`}>
                 Choose a strong password to secure your PulseLink identity.
               </p>
             </div>
 
             <div className="space-y-3 pt-2">
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-                  New Password
-                </label>
+                <label className={labelCls}>New Password</label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
                     type="password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="At least 6 characters"
-                    className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#EF4444] focus:ring-1 focus:ring-[#EF4444] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 transition-colors placeholder:text-gray-600 outline-none"
+                    className={fieldCls}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-                  Confirm New Password
-                </label>
+                <label className={labelCls}>Confirm New Password</label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
                     type="password"
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Repeat your password"
-                    className="w-full bg-[#090D16] border border-[#1F2937] focus:border-[#EF4444] focus:ring-1 focus:ring-[#EF4444] text-white text-xs rounded-xl pl-10 pr-3.5 py-2.5 transition-colors placeholder:text-gray-600 outline-none"
+                    className={fieldCls}
                   />
                 </div>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full mt-2 bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-xs font-bold py-3 rounded-xl transition-all shadow-[0_0_16px_rgba(220,38,38,0.35)] flex items-center justify-center gap-2 cursor-pointer"
-            >
+            <button type="submit" disabled={loading} className={primaryBtnCls}>
               {loading ? <LoadingSpinner size="sm" /> : <span>Update Password</span>}
             </button>
           </form>
@@ -701,33 +714,48 @@ export default function AuthView({ initialMode = 'login' }) {
         {/* 7. ACCESS DENIED / HOSPITAL ASSIGNMENT PENDING SCREEN */}
         {mode === 'access-denied' && (
           <div className="text-center space-y-4 py-2">
-            <div className="w-12 h-12 rounded-full bg-amber-950/60 border border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-500 flex items-center justify-center mx-auto">
               <Hospital className="w-6 h-6" />
             </div>
 
             {isUnassignedStaff ? (
               <div className="space-y-2">
-                <h2 className="text-lg font-bold text-white tracking-tight">Hospital Assignment Pending</h2>
-                <p className="text-xs text-gray-300 leading-relaxed">
+                <h2 className={headingCls}>Hospital Assignment Pending</h2>
+                <p className={`text-xs leading-relaxed ${mutedCls}`}>
                   Your account has been granted hospital staff credentials, but has not yet been bound to an active clinical facility.
                 </p>
-                <div className="p-3 bg-[#090D16] border border-[#1F2937] rounded-xl text-left text-xs space-y-1 text-[#9CA3AF]">
-                  <div><strong className="text-white">Account:</strong> {user?.email}</div>
-                  <div><strong className="text-white">Role:</strong> Hospital Staff</div>
-                  <div><strong className="text-white">Status:</strong> Facility allocation pending admin review</div>
+                <div
+                  className={`p-3 border rounded-xl text-left text-xs space-y-1 ${
+                    darkMode ? 'bg-[#090D16] border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <div>
+                    <strong>Account:</strong> {user?.email}
+                  </div>
+                  <div>
+                    <strong>Role:</strong> Hospital Staff
+                  </div>
+                  <div>
+                    <strong>Status:</strong> Facility allocation pending admin review
+                  </div>
                 </div>
-                <p className="text-[11px] text-[#9CA3AF]">
+                <p className={`text-[11px] ${mutedCls}`}>
                   Please contact the Bahir Dar Regional Blood Bank Administrator to finalize your hospital station.
                 </p>
               </div>
             ) : (
               <div className="space-y-2">
-                <h2 className="text-lg font-bold text-white tracking-tight">Access Restricted</h2>
-                <p className="text-xs text-gray-300 leading-relaxed">
+                <h2 className={headingCls}>Access Restricted</h2>
+                <p className={`text-xs leading-relaxed ${mutedCls}`}>
                   You do not possess the required role permissions to view this operational zone.
                 </p>
-                <div className="p-3 bg-[#090D16] border border-[#1F2937] rounded-xl text-xs text-[#9CA3AF]">
-                  Your current operational role is <strong className="text-white uppercase font-mono">{role || 'Unassigned'}</strong>.
+                <div
+                  className={`p-3 border rounded-xl text-xs ${
+                    darkMode ? 'bg-[#090D16] border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
+                  }`}
+                >
+                  Your current operational role is{' '}
+                  <strong className="uppercase font-mono">{role || 'Unassigned'}</strong>.
                 </div>
               </div>
             )}
@@ -748,7 +776,7 @@ export default function AuthView({ initialMode = 'login' }) {
                       setLoading(false);
                     }
                   }}
-                  className="w-full bg-[#2563EB] hover:bg-blue-600 disabled:opacity-50 text-white text-xs font-semibold py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  className={primaryBtnCls}
                 >
                   {loading ? <LoadingSpinner size="sm" /> : <span>Go to Permitted Dashboard</span>}
                 </button>
@@ -769,7 +797,7 @@ export default function AuthView({ initialMode = 'login' }) {
                       setLoading(false);
                     }
                   }}
-                  className="w-full bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  className={primaryBtnCls}
                 >
                   {loading ? <LoadingSpinner size="sm" /> : <span>Retry Authorization</span>}
                 </button>
@@ -781,7 +809,7 @@ export default function AuthView({ initialMode = 'login' }) {
                   await signOut();
                   navigate('/login');
                 }}
-                className="w-full bg-[#182233] hover:bg-[#1E293B] text-gray-300 hover:text-white text-xs font-semibold py-2 rounded-xl border border-[#374151] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                className={secondaryBtnCls}
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out</span>
@@ -789,7 +817,6 @@ export default function AuthView({ initialMode = 'login' }) {
             </div>
           </div>
         )}
-
       </div>
     </div>
   );

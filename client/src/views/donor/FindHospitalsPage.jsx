@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarDays, Hospital, MapPin } from 'lucide-react';
+import { CalendarDays, Hospital, MapPin, Navigation } from 'lucide-react';
 import { useDonorPortal } from './portalContext.js';
+import { useTheme } from '../../context/ThemeContext.jsx';
 import HospitalMap from './HospitalMap.jsx';
 
 function centerTypeLabel(type) {
@@ -13,7 +14,9 @@ function centerTypeLabel(type) {
 export default function FindHospitalsPage() {
   const navigate = useNavigate();
   const { hospitals, nearestCenters, position, search, setSearch, shareLocation, busy } = useDonorPortal();
+  const { darkMode } = useTheme();
   const [donorHubsOnly, setDonorHubsOnly] = useState(true);
+  const [focusedHospitalId, setFocusedHospitalId] = useState(null);
 
   const sourceList = nearestCenters && nearestCenters.length > 0 ? nearestCenters : hospitals;
   const filtered = sourceList.filter((item) => {
@@ -54,8 +57,19 @@ export default function FindHospitalsPage() {
         <div className="portal-hospital-cards">
           {filtered.map((center, index) => {
             const isNearest = index === 0 && Number.isFinite(center.distance_meters);
+            const isFocused = focusedHospitalId === center.id;
             return (
-              <article key={center.id} className="portal-hospital">
+              <article
+                key={center.id}
+                onClick={() => setFocusedHospitalId(center.id)}
+                className={`portal-hospital cursor-pointer transition-all ${
+                  isFocused
+                    ? darkMode
+                      ? 'ring-2 ring-[#3B82F6] border-[#3B82F6]'
+                      : 'ring-2 ring-[#1D63FF] border-[#1D63FF] shadow-lg'
+                    : ''
+                }`}
+              >
                 <Hospital size={27} />
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
@@ -65,6 +79,11 @@ export default function FindHospitalsPage() {
                     {isNearest && (
                       <span className="donor-health-badge" style={{ fontSize: '10px', padding: '3px 8px', background: '#dbeafe', color: '#1e40af' }}>
                         Nearest to you
+                      </span>
+                    )}
+                    {isFocused && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#1D63FF] text-white">
+                        <Navigation size={10} /> Map Focused
                       </span>
                     )}
                   </div>
@@ -83,7 +102,10 @@ export default function FindHospitalsPage() {
                       type="button"
                       className="donor-primary"
                       style={{ padding: '7px 12px', fontSize: '11.5px' }}
-                      onClick={() => navigate(`/donor/appointments?facilityId=${center.id}`)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/donor/appointments?facilityId=${center.id}`);
+                      }}
                     >
                       <CalendarDays size={13} /> Book Donation Here
                     </button>
@@ -91,6 +113,7 @@ export default function FindHospitalsPage() {
                       style={{ marginTop: 0 }}
                       target="_blank"
                       rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
                       href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(center.name)}`}
                     >
                       View directions →
@@ -108,7 +131,18 @@ export default function FindHospitalsPage() {
         </div>
 
         <section className="donor-panel">
-          <HospitalMap hospitals={filtered} position={position} />
+          <div className="donor-panel-heading">
+            <h2>
+              <MapPin size={20} />
+              Collection Center Radar
+            </h2>
+          </div>
+          <HospitalMap
+            hospitals={filtered}
+            position={position}
+            focusedHospitalId={focusedHospitalId}
+            onSelectHospital={(center) => setFocusedHospitalId(center.id)}
+          />
         </section>
       </div>
     </>
