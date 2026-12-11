@@ -341,9 +341,51 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const avatarStorageKey = useCallback((uid) => (uid ? `pulselink_avatar_${uid}` : null), []);
+
+  const readCachedAvatar = useCallback((uid) => {
+    const key = avatarStorageKey(uid);
+    if (!key) return null;
+    try {
+      return localStorage.getItem(key) || null;
+    } catch {
+      return null;
+    }
+  }, [avatarStorageKey]);
+
+  const writeCachedAvatar = useCallback((uid, nextUrl) => {
+    const key = avatarStorageKey(uid);
+    if (!key) return;
+    try {
+      if (nextUrl) {
+        localStorage.setItem(key, nextUrl);
+      } else {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [avatarStorageKey]);
+
+  const updateProfileAvatar = useCallback(async (nextAvatarUrl) => {
+    const cleanUrl = nextAvatarUrl ? String(nextAvatarUrl).trim() : null;
+    const uid = user?.id || profile?.id;
+    const res = await api.put('/api/profiles/me/avatar', { avatarUrl: cleanUrl });
+    const savedUrl = res?.avatarUrl ?? cleanUrl ?? null;
+    writeCachedAvatar(uid, savedUrl);
+    setProfile((prev) => (prev ? { ...prev, avatarUrl: savedUrl } : prev));
+    return savedUrl;
+  }, [user?.id, profile?.id, writeCachedAvatar]);
+
   // Role helpers
   const role = profile?.role || null;
   const hospitalId = profile?.staff?.hospitalId || profile?.hospital_id || profile?.hospitalId || null;
+  const avatarUrl =
+    profile?.avatarUrl ||
+    readCachedAvatar(user?.id || profile?.id) ||
+    user?.user_metadata?.avatar_url ||
+    user?.user_metadata?.picture ||
+    '';
   const isDonor = role === 'donor';
   const isStaff = role === 'hospital_staff' || role === 'mini_bank_staff';
   const isMiniBankStaff = role === 'mini_bank_staff';
@@ -369,6 +411,7 @@ export function AuthProvider({ children }) {
     profile,
     role,
     hospitalId,
+    avatarUrl,
     isDonor,
     isStaff,
     isMiniBankStaff,
@@ -387,7 +430,8 @@ export function AuthProvider({ children }) {
     signIn,
     signUp,
     signOut,
-    refreshProfile
+    refreshProfile,
+    updateProfileAvatar
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

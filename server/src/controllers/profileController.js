@@ -29,9 +29,19 @@ export async function getProfile(req, res) {
 
     let { data: profile, error: profileError } = await db
       .from('profiles')
-      .select('id, full_name, phone_number, role, hospital_id')
+      .select('id, full_name, phone_number, role, hospital_id, avatar_url')
       .eq('id', userId)
       .maybeSingle();
+
+    if (profileError && profileError.code === '42703') {
+      const retry = await db
+        .from('profiles')
+        .select('id, full_name, phone_number, role, hospital_id')
+        .eq('id', userId)
+        .maybeSingle();
+      profile = retry.data;
+      profileError = retry.error;
+    }
 
     if (profileError) throw profileError;
     if (!profile) {
@@ -96,7 +106,8 @@ export async function getProfile(req, res) {
       fullName: profile.full_name,
       phoneNumber: profile.phone_number,
       role: profile.role,
-      email: req.user.email
+      email: req.user.email,
+      avatarUrl: profile.avatar_url || null
     };
 
     // Include donor profile if user has donor records
@@ -265,5 +276,63 @@ export async function updateProfile(req, res) {
     });
   } catch (error) {
     return handleProfileError(res, error, 'Unable to update user profile.');
+  }
+}
+
+/**
+ * PUT /api/profiles/me/avatar
+ * Update or reset authenticated user's profile avatar image (HTTPS URL or compact image data URL).
+ */
+export async function updateAvatar(req, res) {
+  try {
+    const userId = req.user.id;
+    const { avatarUrl } = req.body || {};
+
+    let cleanAvatar = null;
+    if (avatarUrl !== null && avatarUrl !== undefined && String(avatarUrl).trim() !== '') {
+      if (typeof avatarUrl !== 'string') {
+        throw bad('avatarUrl must be a string or null.');
+      }
+      const trimmed = avatarUrl.trim();
+      const isSafeDataImage = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed);
+      const isHttpUrl = /^https?:\/\/.+/i.test(trimmed);
+      if (!isSafeDataImage && !isHttpUrl) {
+        throw bad('avatarUrl must be a valid image data URL (PNG, JPEG, WebP) or HTTP(S) URL.');
+      }
+      if (trimmed.length > 220000) {
+        throw bad('Profile image is too large. Please choose a smaller image.');
+      }
+      cleanAvatar = trimmed;
+    }
+
+    const { data: updated, error } = await db
+      .from('profiles')
+      .update({ avatar_url: cleanAvatar })
+      .eq('id', userId)
+      .select('id, avatar_url')
+      .maybeSingle();
+
+    if (error && error.code === '42703') {
+      return res.status(200).json({
+        success: true,
+        avatarUrl: cleanAvatar,
+        persistedInDb: false,
+        message: 'Profile avatar updated locally.'
+      });
+    }
+
+    if (error) throw error;
+    if (!updated) {
+      return res.status(404).json({ error: 'Profile not found.' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      avatarUrl: updated.avatar_url || null,
+      persistedInDb: true,
+      message: cleanAvatar ? 'Profile image updated.' : 'Profile image reset to default.'
+    });
+  } catch (error) {
+    return handleProfileError(res, error, 'Unable to update profile image.');
   }
 }

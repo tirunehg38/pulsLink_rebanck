@@ -7,8 +7,7 @@ import {
   MapPin,
   ArrowRight,
   Crosshair,
-  HeartPulse,
-  Sparkles
+  HeartPulse
 } from 'lucide-react';
 import { useDonorPortal } from './portalContext.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
@@ -66,7 +65,7 @@ function RecoveryArc({ remaining }) {
 }
 
 export default function OverviewPage() {
-  const { profile, records, hospitals, position, busy, changeAvailability, shareLocation, now, donorLabel } =
+  const { records, hospitals, position, busy, changeAvailability, shareLocation, now } =
     useDonorPortal();
   const { darkMode } = useTheme();
   const [focusedHospitalId, setFocusedHospitalId] = useState(null);
@@ -77,12 +76,6 @@ export default function OverviewPage() {
     (item) => item.status === 'booked' && Date.parse(item.scheduled_at) > now
   );
   const units = records?.donations?.reduce((total, item) => total + item.units_donated, 0);
-  const name = profile?.fullName || 'Donor';
-  const initials = name
-    .split(/\s+/)
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join('');
 
   const screeningStatus = records?.screening?.status;
   const screeningBadgeLabel =
@@ -99,97 +92,54 @@ export default function OverviewPage() {
 
   return (
     <>
-      {/* Interactive Frosted Hero Banner matching Landing Page */}
-      <section
-        className={`relative overflow-hidden rounded-3xl border p-5 sm:p-7 mb-6 transition-colors ${
-          darkMode
-            ? 'bg-gradient-to-br from-[#0F172A]/95 via-[#111827]/95 to-[#0B2256]/70 border-slate-800 shadow-2xl'
-            : 'bg-gradient-to-br from-white via-[#F4F8FF] to-[#E6F0FF] border-blue-100 shadow-[0_14px_40px_rgba(29,99,255,0.08)]'
-        }`}
-      >
-        <div className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 rounded-full bg-[#1D63FF]/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-12 w-56 h-56 rounded-full bg-rose-500/10 blur-3xl" />
-
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="flex items-center gap-4 sm:gap-5">
-            <div className="relative shrink-0">
-              <span className="donor-avatar shadow-lg">{initials}</span>
-              <span
-                className={`absolute bottom-1 right-1 w-4 h-4 rounded-full border-2 border-white ${
-                  available ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
-                }`}
-                title={available ? 'Available for emergency dispatch' : 'Temporarily unavailable'}
-              />
-            </div>
-            <div>
-              <div
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold mb-2 border ${
-                  darkMode
-                    ? 'bg-blue-500/15 border-blue-500/30 text-sky-300'
-                    : 'bg-white/90 border-blue-200 text-[#1D63FF]'
-                }`}
-              >
-                <Sparkles className="w-3 h-3" />
-                <span>Donor ID: {donorLabel} · Blood Group {records?.donor.blood_type || '—'}</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
-                Welcome back, {name.split(' ')[0]}!
-              </h1>
-              <p className={`text-xs sm:text-sm mt-1 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                Thank you for powering Bahir Dar’s real-time emergency blood response network.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-3 w-full lg:w-auto">
-            <div
-              className={`grid grid-cols-2 sm:inline-flex rounded-full p-1 border w-full sm:w-auto ${
-                darkMode ? 'bg-[#090D16] border-slate-700' : 'bg-white/95 border-slate-200 shadow-xs'
-              }`}
-            >
-              <button
-                type="button"
-                disabled={busy || !records}
-                onClick={() => changeAvailability(true)}
-                className={`inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                  available
-                    ? 'bg-gradient-to-r from-emerald-500 to-emerald-600 text-white shadow-md shadow-emerald-500/25'
-                    : darkMode
-                      ? 'text-slate-300 hover:text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span className={`w-2 h-2 rounded-full shrink-0 ${available ? 'bg-white animate-pulse' : 'bg-emerald-500'}`} />
-                Available
-              </button>
-              <button
-                type="button"
-                disabled={busy || !records}
-                onClick={() => changeAvailability(false)}
-                className={`inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer truncate ${
-                  available === false
-                    ? 'bg-slate-800 text-white shadow-sm'
-                    : darkMode
-                      ? 'text-slate-300 hover:text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Unavailable
-              </button>
-            </div>
-
-            <button
-              type="button"
-              disabled={busy || !records}
-              onClick={shareLocation}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 text-white text-xs font-semibold shadow-md shadow-blue-500/25 transition-all cursor-pointer disabled:opacity-60 w-full sm:w-auto"
-            >
-              <Crosshair className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
-              <span>{position ? 'Refresh GPS Location' : 'Share Current GPS'}</span>
-            </button>
-          </div>
+      {/* Quick Standby & Location Action Bar */}
+      <div className="flex flex-wrap items-center justify-end gap-3 mb-5">
+        <div
+          className={`grid grid-cols-2 sm:inline-flex rounded-full p-1 border w-full sm:w-auto ${
+            darkMode ? 'bg-[#090D16] border-slate-700' : 'bg-white/95 border-slate-200 shadow-xs'
+          }`}
+        >
+          <button
+            type="button"
+            disabled={busy || !records}
+            onClick={() => changeAvailability(true)}
+            className={`inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+              available
+                ? 'bg-gradient-to-r from-emerald-500 to-emerald-600 text-white shadow-md shadow-emerald-500/25'
+                : darkMode
+                  ? 'text-slate-300 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full shrink-0 ${available ? 'bg-white animate-pulse' : 'bg-emerald-500'}`} />
+            Available
+          </button>
+          <button
+            type="button"
+            disabled={busy || !records}
+            onClick={() => changeAvailability(false)}
+            className={`inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer truncate ${
+              available === false
+                ? 'bg-slate-800 text-white shadow-sm'
+                : darkMode
+                  ? 'text-slate-300 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Unavailable
+          </button>
         </div>
-      </section>
+
+        <button
+          type="button"
+          disabled={busy || !records}
+          onClick={shareLocation}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 text-white text-xs font-semibold shadow-md shadow-blue-500/25 transition-all cursor-pointer disabled:opacity-60 w-full sm:w-auto"
+        >
+          <Crosshair className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
+          <span>{position ? 'Refresh GPS Location' : 'Share Current GPS'}</span>
+        </button>
+      </div>
 
       {/* Interactive 4-Card KPI Row */}
       <div className="donor-stats">

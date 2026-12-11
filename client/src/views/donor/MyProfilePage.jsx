@@ -5,9 +5,10 @@ import { useDonorPortal } from './portalContext.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { GlassTiltCard } from '../../components/common/InteractiveUI.jsx';
 import PulseLinkLogo from '../../components/common/PulseLinkLogo.jsx';
+import { AvatarCircle, getInitials } from '../../components/common/ProfileAvatarMenu.jsx';
 
 export default function MyProfilePage() {
-  const { profile, user, records, donorLabel, refreshProfile, mutate, busy } = useDonorPortal();
+  const { profile, user, records, donorLabel, avatarUrl, refreshProfile, mutate, busy } = useDonorPortal();
   const { darkMode } = useTheme();
   const [editing, setEditing] = useState(false);
   const [fullName, setFullName] = useState(profile?.fullName || '');
@@ -25,11 +26,7 @@ export default function MyProfilePage() {
     }
   }
 
-  const initials = (profile?.fullName || 'Donor')
-    .split(/\s+/)
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join('');
+  const initials = getInitials(profile?.fullName, user?.email, 'PL');
 
   const units = records?.donations?.reduce((sum, item) => sum + item.units_donated, 0) || 0;
 
@@ -59,7 +56,7 @@ export default function MyProfilePage() {
             </div>
 
             <div className="flex items-center gap-4">
-              <span className="donor-avatar small border-white/60 shadow-md">{initials}</span>
+              <AvatarCircle avatarUrl={avatarUrl} initials={initials} alt={profile?.fullName || 'Donor'} className="donor-avatar small border-white/60 shadow-md" />
               <div className="min-w-0">
                 <div className="text-base font-extrabold truncate">{profile?.fullName || 'Donor'}</div>
                 <div className="text-xs text-blue-100/85 font-mono">Donor ID: {donorLabel}</div>
@@ -79,7 +76,7 @@ export default function MyProfilePage() {
 
       <section className="portal-profile">
         <div className="portal-profile-banner">
-          <span className="donor-avatar">{initials}</span>
+          <AvatarCircle avatarUrl={avatarUrl} initials={initials} alt={profile?.fullName || 'Donor'} className="donor-avatar" />
           <div>
             <h2>{profile?.fullName}</h2>
             <p>Donor ID: {donorLabel}</p>

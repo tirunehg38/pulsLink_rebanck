@@ -50,7 +50,8 @@ test('Profile & Staff Administration API Suite', async (t) => {
                 id: currentUserId,
                 full_name: updatePayload.full_name || 'Tiruneh G',
                 phone_number: updatePayload.phone_number || '+251911223344',
-                role: currentRole
+                role: currentRole,
+                avatar_url: updatePayload.avatar_url !== undefined ? updatePayload.avatar_url : null
               },
               error: null
             };
@@ -178,6 +179,47 @@ test('Profile & Staff Administration API Suite', async (t) => {
     const data = await res.json();
     assert.equal(data.success, true);
     assert.equal(data.profile.fullName, 'Tiruneh Getachew Updated');
+  });
+
+  await t.test('PUT /api/profiles/me/avatar - Rejects non-image URLs (400)', async () => {
+    const res = await fetch(`${base}/api/profiles/me/avatar`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer valid-token'
+      },
+      body: JSON.stringify({ avatarUrl: 'javascript:alert(1)' })
+    });
+    assert.equal(res.status, 400);
+  });
+
+  await t.test('PUT /api/profiles/me/avatar - Saves valid image data URL and resets to default (200)', async () => {
+    const sampleDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/';
+    const resSet = await fetch(`${base}/api/profiles/me/avatar`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer valid-token'
+      },
+      body: JSON.stringify({ avatarUrl: sampleDataUrl })
+    });
+    assert.equal(resSet.status, 200);
+    const setBody = await resSet.json();
+    assert.equal(setBody.success, true);
+    assert.equal(setBody.avatarUrl, sampleDataUrl);
+
+    const resReset = await fetch(`${base}/api/profiles/me/avatar`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer valid-token'
+      },
+      body: JSON.stringify({ avatarUrl: null })
+    });
+    assert.equal(resReset.status, 200);
+    const resetBody = await resReset.json();
+    assert.equal(resetBody.success, true);
+    assert.equal(resetBody.avatarUrl, null);
   });
 
   await t.test('GET /api/admin/staff - Forbidden for non-admin role (403)', async () => {
