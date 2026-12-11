@@ -75,7 +75,10 @@ export default function AdminHospitalRegistry({
     email: '',
     address: '',
     latitude: '11.5942',
-    longitude: '37.3914'
+    longitude: '37.3914',
+    staffFullName: '',
+    staffEmail: '',
+    staffPassword: ''
   });
   const [addingHospital, setAddingHospital] = useState(false);
   const [addError, setAddError] = useState(null);
@@ -268,6 +271,24 @@ export default function AdminHospitalRegistry({
       return;
     }
 
+    const wantsStaffAccount = Boolean(
+      addForm.staffFullName.trim() || addForm.staffEmail.trim() || addForm.staffPassword
+    );
+    if (wantsStaffAccount) {
+      if (!addForm.staffFullName.trim()) {
+        setAddError('Manager full name is required when creating a login account.');
+        return;
+      }
+      if (!addForm.staffEmail.trim() || !addForm.staffEmail.includes('@')) {
+        setAddError('Valid manager login email is required.');
+        return;
+      }
+      if (addForm.staffPassword.length < 6) {
+        setAddError('Manager login password must be at least 6 characters.');
+        return;
+      }
+    }
+
     setAddingHospital(true);
     try {
       await api.post('/api/admin/hospitals', {
@@ -281,11 +302,18 @@ export default function AdminHospitalRegistry({
         officialEmail: addForm.email.trim(),
         address: addForm.address.trim() || 'Bahir Dar, Ethiopia',
         latitude: lat,
-        longitude: lon
+        longitude: lon,
+        ...(wantsStaffAccount
+          ? {
+              staffFullName: addForm.staffFullName.trim(),
+              staffEmail: addForm.staffEmail.trim(),
+              staffPassword: addForm.staffPassword
+            }
+          : {})
       });
       setNotice({
         type: 'success',
-        text: `${addForm.facilityType === 'mini_blood_bank' ? 'Mini Blood Bank' : 'Hospital'} "${addForm.name}" created and verified with initialized inventory!`
+        text: `${addForm.facilityType === 'mini_blood_bank' ? 'Mini Blood Bank' : 'Hospital'} "${addForm.name}" created and verified${wantsStaffAccount ? ' with staff login account' : ''}!`
       });
       setIsAddModalOpen(false);
       const central = parentHubOptions.find((h) => (h.facilityType || h.facility_type) === 'central_blood_bank');
@@ -300,7 +328,10 @@ export default function AdminHospitalRegistry({
         email: '',
         address: '',
         latitude: '11.5942',
-        longitude: '37.3914'
+        longitude: '37.3914',
+        staffFullName: '',
+        staffEmail: '',
+        staffPassword: ''
       });
       fetchVerifiedHospitals();
       fetchParentHubs();
@@ -1020,6 +1051,39 @@ export default function AdminHospitalRegistry({
                       value={addForm.longitude}
                       onChange={(e) => setAddForm({ ...addForm, longitude: e.target.value })}
                       style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ padding: '12px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#F8FAFC', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0F172A' }}>
+                    Facility Manager Login Account (Optional)
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: '#64748B' }}>
+                    Provide credentials so this {addForm.facilityType === 'mini_blood_bank' ? 'Mini Blood Bank' : 'Hospital'} can sign in immediately.
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Manager Full Name (e.g. Dr. Hanna Tesfaye)"
+                    value={addForm.staffFullName}
+                    onChange={(e) => setAddForm({ ...addForm, staffFullName: e.target.value })}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '12.5px', background: '#fff' }}
+                  />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <input
+                      type="email"
+                      placeholder="Manager Login Email"
+                      value={addForm.staffEmail}
+                      onChange={(e) => setAddForm({ ...addForm, staffEmail: e.target.value })}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '12.5px', background: '#fff' }}
+                    />
+                    <input
+                      type="password"
+                      minLength={6}
+                      placeholder="Password (min. 6 chars)"
+                      value={addForm.staffPassword}
+                      onChange={(e) => setAddForm({ ...addForm, staffPassword: e.target.value })}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '12.5px', background: '#fff' }}
                     />
                   </div>
                 </div>

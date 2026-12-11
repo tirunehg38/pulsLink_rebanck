@@ -15,6 +15,7 @@ import { dashboardPath, loginDestination } from '../lib/roleRouting.js';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { api } from '../lib/api.js';
 import { supabase } from '../lib/supabase.js';
 import {
   Mail,
@@ -46,7 +47,6 @@ export default function AuthView({ initialMode = 'login' }) {
     role,
     isUnassignedStaff,
     signIn,
-    signUp,
     signOut,
     refreshProfile
   } = useAuth();
@@ -110,27 +110,27 @@ export default function AuthView({ initialMode = 'login' }) {
       setError('Password must be at least 6 characters long.');
       return;
     }
-    if (phone.trim() && !/^\+[1-9]\d{7,14}$/.test(phone.trim())) {
+    const normalizedPhone = phone.trim() ? phone.trim().replace(/[\s\-()]/g, '') : '';
+    if (normalizedPhone && !/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) {
       setError('Phone number must follow international E.164 format (e.g. +251911223344).');
       return;
     }
 
     setLoading(true);
     try {
-      const result = await signUp({
+      await api.post('/api/donors/register-remote', {
         email: email.trim(),
         password,
         fullName: fullName.trim(),
-        phone: phone.trim() || null
+        phone: normalizedPhone || null
       });
 
-      if (result.needsConfirmation) {
-        navigate(`/check-email?email=${encodeURIComponent(email.trim())}`);
-      } else {
-        // Immediate session
-        navigate('/onboarding/donor', { replace: true });
-      }
-    } catch {
+      const { profile: authedProfile } = await signIn({
+        email: email.trim(),
+        password
+      });
+      navigate(loginDestination(authedProfile), { replace: true });
+    } catch (err) {
       setError(err.message || 'Registration failed. Please check your credentials.');
     } finally {
       setLoading(false);
@@ -166,7 +166,7 @@ export default function AuthView({ initialMode = 'login' }) {
           return prev - 1;
         });
       }, 1000);
-    } catch {
+    } catch (err) {
       setError(err.message || 'Failed to resend confirmation email.');
     } finally {
       setLoading(false);
@@ -225,7 +225,7 @@ export default function AuthView({ initialMode = 'login' }) {
         const targetRole = userProfile?.role || 'donor';
         navigate(getDefaultPath(targetRole), { replace: true });
       }, 1500);
-    } catch {
+    } catch (err) {
       setError(err.message || 'Failed to update password. Your recovery link may have expired.');
     } finally {
       setLoading(false);

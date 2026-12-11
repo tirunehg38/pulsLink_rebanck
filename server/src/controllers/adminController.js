@@ -12,6 +12,8 @@ import {
   normalizeFacilityType,
   staffProfileRoleForFacility
 } from '../utils/roles.js';
+import { seedHospitalInventory } from './hospitalRegistrationController.js';
+import { normalizeE164Phone } from './donorController.js';
 
 const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STANDARD_BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -263,7 +265,7 @@ export async function getDashboardStats(req, res) {
     try {
       const { data: recData } = await db
         .from('emergency_alerts')
-        .select('id, hospital_id, blood_type, units_needed, units_fulfilled, urgency, status, created_at, hospitals(name)')
+        .select('id, hospital_id, blood_type, units_needed, units_fulfilled, urgency, status, created_at, hospitals!emergency_alerts_hospital_id_fkey(name)')
         .order('created_at', { ascending: false })
         .limit(5);
       if (Array.isArray(recData)) {
@@ -431,11 +433,24 @@ export async function listHospitals(req, res) {
     }
 
     const hospitalIds = hospitalsList.map(h => h.id);
+    const applicantIds = [...new Set(hospitalsList.map(h => h.applicant_user_id).filter(Boolean))];
 
-    // Enrich with blood inventory, staff count, and active alerts
+    // Enrich with applicant names, blood inventory, staff count, and active alerts
+    let applicantNameMap = new Map();
     let stockByHospital = {};
     let staffCountByHospital = {};
     let activeAlertsByHospital = {};
+
+    if (applicantIds.length > 0 && typeof db.from('profiles').select === 'function') {
+      try {
+        let appQ = db.from('profiles').select('id, full_name');
+        if (typeof appQ.in === 'function') appQ = appQ.in('id', applicantIds);
+        const { data: appProfiles } = await appQ;
+        if (Array.isArray(appProfiles)) {
+          applicantNameMap = new Map(appProfiles.map(p => [p.id, p.full_name]));
+        }
+      } catch {}
+    }
 
     if (hospitalIds.length > 0) {
       try {
@@ -511,6 +526,7 @@ export async function listHospitals(req, res) {
         staffCount: staffCountByHospital[h.id] || 0,
         activeAlertsCount: activeAlertsByHospital[h.id] || 0,
         applicantUserId: h.applicant_user_id || null,
+        applicant_name: h.applicant_user_id ? (applicantNameMap.get(h.applicant_user_id) || null) : null,
         createdAt: h.created_at || null,
         created_at: h.created_at || null,
         approvedAt: h.approved_at || null
@@ -551,11 +567,25 @@ export async function createHospital(req, res) {
     const rawVoluntary = body.acceptsVoluntaryDonors ?? body.accepts_voluntary_donors;
     const rawCapacity = body.dailyDonorCapacity ?? body.daily_donor_capacity;
     const rawHours = body.operatingHours ?? body.operating_hours;
+    const staffFullName = body.staffFullName || body.adminFullName || '';
+    const staffEmail = body.staffEmail || body.adminEmail || '';
+    const staffPassword = body.staffPassword || body.adminPassword || '';
 
     if (!name?.trim()) throw bad('Hospital name is required.');
     if (!licenseNumber?.trim()) throw bad('MOH License Number is required.');
     if (!officialEmail?.trim() || !officialEmail.includes('@')) throw bad('Valid official email is required.');
     if (!phone?.trim()) throw bad('Contact phone number is required.');
+    const cleanPhone = normalizeE164Phone(phone);
+    if (!cleanPhone) throw bad('Contact phone number is required.');
+
+    const wantsStaffAccount = Boolean(staffEmail.trim() || staffPassword || staffFullName.trim());
+    if (wantsStaffAccount) {
+      if (!staffFullName.trim()) throw bad('Facility manager full name is required when creating a login account.');
+      if (!staffEmail.trim() || !staffEmail.includes('@')) throw bad('Valid manager login email is required.');
+      if (typeof staffPassword !== 'string' || staffPassword.length < 6) {
+        throw bad('Manager login password must be at least 6 characters long.');
+      }
+    }
 
     if (!FACILITY_TYPES.includes(String(rawFacilityType).trim().toLowerCase())) {
       throw bad(`facilityType must be one of: ${FACILITY_TYPES.join(', ')}.`);
@@ -606,11 +636,34 @@ export async function createHospital(req, res) {
       return res.status(409).json({ error: 'A hospital with this MOH license number already exists.' });
     }
 
+    let createdStaffUserId = null;
+    if (wantsStaffAccount) {
+      const targetRole = staffProfileRoleForFacility(facilityType);
+      const { data: authData, error: authErr } = await db.auth.admin.createUser({
+        email: staffEmail.trim().toLowerCase(),
+        password: staffPassword,
+        email_confirm: true,
+        user_metadata: {
+          full_name: staffFullName.trim(),
+          role: targetRole,
+          phone_number: cleanPhone
+        }
+      });
+      if (authErr || !authData?.user) {
+        const msg = authErr?.message?.toLowerCase() || '';
+        if (msg.includes('already') || msg.includes('exists') || authErr?.status === 422) {
+          return res.status(409).json({ error: 'A user account with this manager email already exists.' });
+        }
+        throw bad(authErr?.message || 'Unable to create facility manager login account.');
+      }
+      createdStaffUserId = authData.user.id;
+    }
+
     let insertPayload = {
       name: name.trim(),
       license_number: licenseNumber.trim(),
       official_email: officialEmail.trim().toLowerCase(),
-      contact_phone: phone.trim(),
+      contact_phone: cleanPhone,
       address: address?.trim() || 'Bahir Dar, Ethiopia',
       facility_type: facilityType,
       parent_facility_id: parentFacilityId,
@@ -621,7 +674,8 @@ export async function createHospital(req, res) {
       status: 'active',
       location: `SRID=4326;POINT(${lon} ${lat})`,
       approved_at: new Date().toISOString(),
-      approved_by: req.user?.id || null
+      approved_by: req.user?.id || null,
+      ...(createdStaffUserId ? { applicant_user_id: createdStaffUserId } : {})
     };
 
     let { data: newHospital, error: insertErr } = await db
@@ -646,23 +700,56 @@ export async function createHospital(req, res) {
       insertErr = retryRes.error;
     }
 
-    if (insertErr) throw insertErr;
+    if (insertErr) {
+      if (createdStaffUserId) {
+        await db.auth.admin.deleteUser(createdStaffUserId).catch(() => {});
+      }
+      throw insertErr;
+    }
+
+    let staffAccount = null;
+    if (createdStaffUserId) {
+      const targetRole = staffProfileRoleForFacility(facilityType);
+      const staffRoleLabel = facilityType === 'mini_blood_bank' ? 'mini_bank_admin' : 'hospital_admin';
+      const { error: profErr } = await db.from('profiles').upsert({
+        id: createdStaffUserId,
+        full_name: staffFullName.trim(),
+        phone_number: cleanPhone,
+        role: targetRole,
+        hospital_id: newHospital.id
+      }, { onConflict: 'id' });
+
+      if (profErr) {
+        await db.from('hospitals').delete().eq('id', newHospital.id).catch(() => {});
+        await db.auth.admin.deleteUser(createdStaffUserId).catch(() => {});
+        if (profErr.code === '23505') {
+          return res.status(409).json({ error: 'An account with this phone number already exists.' });
+        }
+        throw profErr;
+      }
+
+      await db.from('hospital_staff').upsert({
+        user_id: createdStaffUserId,
+        hospital_id: newHospital.id,
+        staff_role: staffRoleLabel
+      }, { onConflict: 'user_id' });
+
+      staffAccount = {
+        userId: createdStaffUserId,
+        email: staffEmail.trim().toLowerCase(),
+        role: targetRole
+      };
+    }
 
     // Seed 8 blood groups in blood_inventory
-    for (const bt of STANDARD_BLOOD_TYPES) {
-      await db.from('blood_inventory').upsert({
-        hospital_id: newHospital.id,
-        blood_type: bt,
-        units_available: 0,
-        last_updated: new Date().toISOString()
-      }, { onConflict: 'hospital_id,blood_type' });
-    }
+    await seedHospitalInventory(newHospital.id);
 
     await recordAuditLog({
       action: 'create_hospital_manual',
       actorId: req.user?.id,
+      targetUserId: createdStaffUserId,
       targetHospitalId: newHospital.id,
-      details: { name: newHospital.name, licenseNumber: newHospital.license_number }
+      details: { name: newHospital.name, licenseNumber: newHospital.license_number, hasStaffAccount: Boolean(staffAccount) }
     });
 
     emitHospitalApproved(newHospital.id, { hospitalName: newHospital.name });
@@ -670,6 +757,7 @@ export async function createHospital(req, res) {
     return res.status(201).json({
       success: true,
       message: 'Facility created and verified successfully.',
+      staffAccount,
       hospital: {
         id: newHospital.id,
         name: newHospital.name,
@@ -995,7 +1083,10 @@ export async function inviteStaff(req, res) {
     let inviteUser = null;
     try {
       if (db.auth?.admin?.inviteUserByEmail) {
-        const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+        const clientOrigin = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
+          .split(',')[0]
+          .trim()
+          .replace(/\/+$/, '') || 'http://localhost:5173';
         const { data: inviteData, error: inviteError } = await db.auth.admin.inviteUserByEmail(cleanEmail, {
           redirectTo: `${clientOrigin}/auth/callback`,
           data: {
@@ -1070,7 +1161,7 @@ export async function listDonors(req, res) {
       medical_verified_at,
       last_donation_date,
       created_at,
-      profiles (
+      profiles!donors_profile_id_fkey (
         id,
         full_name,
         phone_number
@@ -1107,7 +1198,7 @@ export async function listDonors(req, res) {
         available,
         last_donation_date,
         created_at,
-        profiles (
+        profiles!donors_profile_id_fkey (
           id,
           full_name,
           phone_number
@@ -1216,6 +1307,154 @@ export async function listDonors(req, res) {
     });
   } catch (error) {
     return handleAdminError(res, error, 'Unable to list donors.');
+  }
+}
+
+/**
+ * POST /api/admin/donors
+ * Register a voluntary donor directly from the Central Admin Dashboard.
+ */
+export async function createDonor(req, res) {
+  let createdAuthUserId = null;
+  try {
+    const body = req.body || {};
+    const fullName = body.fullName;
+    const email = body.email;
+    const password = body.password;
+    const phone = body.phone || body.phoneNumber;
+    const bloodType = typeof body.bloodType === 'string' ? body.bloodType.trim().toUpperCase() : '';
+    const latitude = body.latitude !== undefined && body.latitude !== null && body.latitude !== '' ? Number(body.latitude) : 11.5936;
+    const longitude = body.longitude !== undefined && body.longitude !== null && body.longitude !== '' ? Number(body.longitude) : 37.3908;
+    const available = typeof body.available === 'boolean' ? body.available : true;
+    const isMedicallyVerified = typeof body.isMedicallyVerified === 'boolean' ? body.isMedicallyVerified : true;
+    const smsNotificationsEnabled = typeof body.smsNotificationsEnabled === 'boolean' ? body.smsNotificationsEnabled : true;
+
+    if (typeof fullName !== 'string' || !fullName.trim()) throw bad('Donor full name is required.');
+    if (typeof email !== 'string' || !email.trim() || !email.includes('@')) throw bad('Valid email address is required.');
+    if (typeof password !== 'string' || password.length < 6) throw bad('Password must be at least 6 characters long.');
+    if (!STANDARD_BLOOD_TYPES.includes(bloodType)) {
+      throw bad(`bloodType must be one of: ${STANDARD_BLOOD_TYPES.join(', ')}.`);
+    }
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      throw bad('Valid latitude (-90 to 90) and longitude (-180 to 180) are required.');
+    }
+
+    const cleanPhone = normalizeE164Phone(phone);
+    if (!cleanPhone) throw bad('Donor phone number (E.164, e.g. +251911223344) is required.');
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = fullName.trim();
+
+    const { data: authData, error: authErr } = await db.auth.admin.createUser({
+      email: cleanEmail,
+      password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: cleanName,
+        phone_number: cleanPhone,
+        role: 'donor'
+      }
+    });
+
+    if (authErr || !authData?.user) {
+      const msg = authErr?.message?.toLowerCase() || '';
+      if (msg.includes('already') || msg.includes('exists') || authErr?.status === 422) {
+        return res.status(409).json({ error: 'An account with this email address already exists.' });
+      }
+      throw bad(authErr?.message || 'Unable to create donor auth account.');
+    }
+
+    createdAuthUserId = authData.user.id;
+
+    const { error: profErr } = await db.from('profiles').upsert({
+      id: createdAuthUserId,
+      full_name: cleanName,
+      phone_number: cleanPhone,
+      role: 'donor',
+      hospital_id: null
+    }, { onConflict: 'id' });
+
+    if (profErr) {
+      await db.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+      createdAuthUserId = null;
+      if (profErr.code === '23505') {
+        return res.status(409).json({ error: 'An account with this phone number already exists.' });
+      }
+      throw profErr;
+    }
+
+    const locationWkt = `SRID=4326;POINT(${longitude} ${latitude})`;
+    const nowIso = new Date().toISOString();
+    const fullDonorPayload = {
+      profile_id: createdAuthUserId,
+      blood_type: bloodType,
+      available,
+      sms_notifications_enabled: smsNotificationsEnabled,
+      location: locationWkt,
+      status: 'active',
+      is_medically_verified: isMedicallyVerified,
+      medical_verified_at: isMedicallyVerified ? nowIso : null,
+      medical_verified_by: isMedicallyVerified ? (req.user?.id || null) : null,
+      updated_at: nowIso
+    };
+
+    let { error: donorErr } = await db
+      .from('donors')
+      .upsert(fullDonorPayload, { onConflict: 'profile_id' });
+
+    if (donorErr && donorErr.code === '42703') {
+      const baseDonorPayload = {
+        profile_id: createdAuthUserId,
+        blood_type: bloodType,
+        available,
+        sms_notifications_enabled: smsNotificationsEnabled,
+        location: locationWkt,
+        updated_at: nowIso
+      };
+      const retry = await db
+        .from('donors')
+        .upsert(baseDonorPayload, { onConflict: 'profile_id' });
+      donorErr = retry.error;
+    }
+
+    if (donorErr) {
+      await db.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+      createdAuthUserId = null;
+      throw donorErr;
+    }
+
+    const { data: donorRow } = await db
+      .from('donors')
+      .select('id')
+      .eq('profile_id', createdAuthUserId)
+      .maybeSingle();
+
+    await recordAuditLog({
+      action: 'create_donor_admin',
+      actorId: req.user?.id,
+      targetUserId: createdAuthUserId,
+      details: { fullName: cleanName, bloodType, isMedicallyVerified }
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Donor registered successfully.',
+      donor: {
+        id: donorRow?.id || createdAuthUserId,
+        profileId: createdAuthUserId,
+        fullName: cleanName,
+        email: cleanEmail,
+        phoneNumber: cleanPhone,
+        bloodType,
+        available,
+        isMedicallyVerified,
+        status: 'active'
+      }
+    });
+  } catch (error) {
+    if (createdAuthUserId) {
+      await db.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+    }
+    return handleAdminError(res, error, 'Unable to register donor.');
   }
 }
 
@@ -1369,7 +1608,7 @@ export async function listAlerts(req, res) {
           status,
           notes,
           created_at,
-          hospitals (
+          hospitals!emergency_alerts_hospital_id_fkey (
             id,
             name
           )
@@ -1414,7 +1653,7 @@ export async function listAlerts(req, res) {
           donors (
             id,
             blood_type,
-            profiles (
+            profiles!donors_profile_id_fkey (
               full_name,
               phone_number
             )
@@ -1613,8 +1852,8 @@ export async function globalSearch(req, res) {
     const [hospRes, staffRes, donorRes, alertRes] = await Promise.all([
       db.from('hospitals').select('id, name, license_number, verified, facility_type').or(`name.ilike.${term},license_number.ilike.${term}`).limit(5),
       db.from('profiles').select('id, full_name, phone_number, role, hospital_id').in('role', ['hospital_staff', 'mini_bank_staff', 'pending_staff']).or(`full_name.ilike.${term},phone_number.ilike.${term}`).limit(5),
-      db.from('donors').select('id, blood_type, available, profiles(full_name, phone_number)').or(`blood_type.ilike.${term}`).limit(5),
-      db.from('emergency_alerts').select('id, blood_type, urgency, status, hospital_id, hospitals(name)').or(`blood_type.ilike.${term}`).limit(5)
+      db.from('donors').select('id, blood_type, available, profiles!donors_profile_id_fkey(full_name, phone_number)').or(`blood_type.ilike.${term}`).limit(5),
+      db.from('emergency_alerts').select('id, blood_type, urgency, status, hospital_id, hospitals!emergency_alerts_hospital_id_fkey(name)').or(`blood_type.ilike.${term}`).limit(5)
     ]);
 
     const hospitals = (hospRes.data || []).map(h => ({ ...h, status: h.status || 'active' }));

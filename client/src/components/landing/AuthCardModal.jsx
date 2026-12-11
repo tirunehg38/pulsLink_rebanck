@@ -23,22 +23,17 @@ import {
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../lib/api.js';
 import { supabase } from '../../lib/supabase.js';
-import { dashboardPath, loginDestination } from '../../lib/roleRouting.js';
+import { loginDestination } from '../../lib/roleRouting.js';
 import LoadingSpinner from '../common/LoadingSpinner.jsx';
 
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const REMEMBER_EMAIL_KEY = 'pulselink_remembered_email';
-
-const FALLBACK_HOSPITALS = [
-  { id: '22222222-2222-2222-2222-222222222222', name: 'Felege Hiwot Comprehensive Specialized Hospital' },
-  { id: '33333333-3333-3333-3333-333333333333', name: 'Tibebe Ghion Specialized Hospital' },
-  { id: '44444444-4444-4444-4444-444444444444', name: 'Addis Alem Primary Hospital' }
-];
+const DEFAULT_COORDS = { latitude: 11.5936, longitude: 37.3908 };
 
 export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { signIn, signUp } = useAuth();
+  const { signIn } = useAuth();
 
   const [mode, setMode] = useState(initialMode);
   const [selectedRole, setSelectedRole] = useState('donor');
@@ -63,8 +58,9 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [bloodType, setBloodType] = useState('O+');
-  const [hospitalId, setHospitalId] = useState(FALLBACK_HOSPITALS[0].id);
-  const [hospitals, setHospitals] = useState(FALLBACK_HOSPITALS);
+  const [facilityType, setFacilityType] = useState('mini_blood_bank');
+  const [facilityName, setFacilityName] = useState('');
+  const [licenseNumber, setLicenseNumber] = useState('');
   const [coords, setCoords] = useState(null);
   const [geoStatus, setGeoStatus] = useState('idle');
 
@@ -101,30 +97,9 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
     };
   }, [isOpen, onClose]);
 
-  // Load verified facilities when modal is open in signup mode
+  // Auto-detect GPS when in Sign Up mode
   useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    async function loadHospitals() {
-      try {
-        const data = await api.get('/api/hospitals');
-        if (active && Array.isArray(data) && data.length > 0) {
-          setHospitals(data);
-          setHospitalId(data[0].id);
-        }
-      } catch {
-        // Keep fallback facilities
-      }
-    }
-    loadHospitals();
-    return () => {
-      active = false;
-    };
-  }, [isOpen]);
-
-  // Auto-detect GPS when donor role is selected in Sign Up mode
-  useEffect(() => {
-    if (!isOpen || mode !== 'signup' || selectedRole !== 'donor' || geoStatus !== 'idle') return;
+    if (!isOpen || mode !== 'signup' || geoStatus !== 'idle') return;
     if (!('geolocation' in navigator)) return;
     let active = true;
     navigator.geolocation.getCurrentPosition(
@@ -141,7 +116,7 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
     return () => {
       active = false;
     };
-  }, [isOpen, mode, selectedRole, geoStatus]);
+  }, [isOpen, mode, geoStatus]);
 
   if (!isOpen) return null;
 
@@ -210,11 +185,15 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
     e.preventDefault();
     setError(null);
 
-    if (!fullName.trim()) {
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    const normalizedPhone = phone.trim() ? phone.trim().replace(/[\s\-()]/g, '') : '';
+
+    if (!cleanName) {
       setError('Please enter your full name.');
       return;
     }
-    if (!email.trim() || !email.includes('@')) {
+    if (!cleanEmail || !cleanEmail.includes('@')) {
       setError('Please enter a valid email address.');
       return;
     }
@@ -222,43 +201,71 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
       setError('Password must be at least 6 characters.');
       return;
     }
-    if (selectedRole === 'hospital_staff' && !hospitalId) {
-      setError('Please select your Hospital or Mini Blood Bank.');
+    if (normalizedPhone && !/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) {
+      setError('Phone number must be in international E.164 format (e.g. +251911223344).');
       return;
+    }
+
+    if (selectedRole !== 'donor') {
+      if (!facilityName.trim()) {
+        setError('Please enter your Mini Blood Bank or Hospital name.');
+        return;
+      }
+      if (!licenseNumber.trim()) {
+        setError('Please enter your MOH license number.');
+        return;
+      }
+      if (!normalizedPhone) {
+        setError('Facility contact phone in E.164 format (e.g. +251911223344) is required.');
+        return;
+      }
     }
 
     setLoading(true);
     try {
-      const result = await signUp({
-        email: email.trim(),
-        password,
-        fullName: fullName.trim(),
-        phone: phone.trim() || null,
-        role: selectedRole === 'donor' ? 'donor' : 'hospital_staff',
-        bloodType: selectedRole === 'donor' ? bloodType : null,
-        hospitalId: selectedRole === 'hospital_staff' ? hospitalId : null,
-        coordinates: coords
-      });
+      const lat = coords?.latitude ?? DEFAULT_COORDS.latitude;
+      const lng = coords?.longitude ?? DEFAULT_COORDS.longitude;
 
-      if (result.needsConfirmation) {
-        navigate(`/check-email?email=${encodeURIComponent(email.trim())}`);
+      if (selectedRole === 'donor') {
+        await api.post('/api/donors/register-remote', {
+          fullName: cleanName,
+          email: cleanEmail,
+          password,
+          phone: normalizedPhone || null,
+          bloodType,
+          latitude: lat,
+          longitude: lng
+        });
+
+        const { profile } = await signIn({ email: cleanEmail, password });
+        const dest = loginDestination(profile);
+        navigate(dest === '/donor' ? '/donor/dashboard' : dest, { replace: true });
       } else {
-        if (selectedRole === 'donor' && coords) {
-          api.patch('/api/donors/me/location', coords).catch(() => {});
-        }
-        const profileRole = result.profile?.role || (selectedRole === 'donor' ? 'donor' : 'pending_staff');
-        const needsDonorOnboarding =
-          profileRole === 'donor' && (!result.profile?.donor || !result.profile?.donor?.blood_type);
-        const isUnassignedStaff =
-          (profileRole === 'hospital_staff' || profileRole === 'mini_bank_staff') &&
-          !result.profile?.staff?.hospitalId &&
-          !result.profile?.hospital_id;
+        await api.post('/api/hospitals/register-remote', {
+          hospitalName: facilityName.trim(),
+          facilityType,
+          acceptsVoluntaryDonors: facilityType === 'mini_blood_bank',
+          dailyDonorCapacity: facilityType === 'mini_blood_bank' ? 30 : 0,
+          licenseNumber: licenseNumber.trim(),
+          officialEmail: cleanEmail,
+          phone: normalizedPhone,
+          address: 'Bahir Dar, Amhara Region',
+          latitude: lat,
+          longitude: lng,
+          adminFullName: cleanName,
+          adminEmail: cleanEmail,
+          adminPassword: password
+        });
 
-        const dest = dashboardPath(profileRole, { needsDonorOnboarding, isUnassignedStaff });
-        if (dest === '/donor') navigate('/donor/dashboard', { replace: true });
-        else if (dest === '/hospital') navigate('/hospital/dashboard', { replace: true });
-        else if (dest === '/admin') navigate('/admin/dashboard', { replace: true });
-        else navigate(dest, { replace: true });
+        await signIn({ email: cleanEmail, password }).catch(() => {});
+        navigate('/registration-pending', {
+          replace: true,
+          state: {
+            hospitalName: facilityName.trim(),
+            licenseNumber: licenseNumber.trim(),
+            adminEmail: cleanEmail
+          }
+        });
       }
     } catch (err) {
       setError(err.message || 'Registration failed. Please verify your details.');
@@ -347,12 +354,13 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {mode === 'signin'
-              ? 'Access your PulseLink account'
-              : 'Select your role and join PulseLink Ethiopia'}
+              ? 'Sign in as Donor, Mini Blood Bank, Hospital, or Admin'
+              : 'Register remotely as a Donor (instant) or Mini Bank (admin verified)'}
           </p>
         </div>
 
-        {/* Choose Your Role Selector (from signup-and-signin-cart.png) */}
+        {/* Choose Your Role Selector (Sign Up mode) */}
+        {mode === 'signup' && (
         <div className="mb-4 pt-3 border-t border-slate-100">
           <div className="flex items-center gap-2 mb-2.5">
             <span className="w-6 h-6 rounded-lg bg-blue-50 text-[#1D63FF] flex items-center justify-center shrink-0">
@@ -361,7 +369,9 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
             <div>
               <div className="text-xs font-bold text-slate-800 leading-tight">Choose Your Role</div>
               <div className="text-[11px] text-slate-500 leading-tight">
-                Select how you want to access the platform
+                {selectedRole === 'donor'
+                  ? 'Donors get instant access with no admin approval needed'
+                  : 'Mini Banks & Hospitals are reviewed by the Central Admin'}
               </div>
             </div>
           </div>
@@ -389,7 +399,7 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
                 <Heart className="w-5 h-5 text-red-500 fill-red-500" />
               </div>
               <div className="text-xs font-bold text-slate-900">Donor</div>
-              <div className="text-[10px] text-slate-500 mt-0.5">Find &amp; donate blood</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">Instant remote registration</div>
               <svg
                 viewBox="0 0 180 24"
                 preserveAspectRatio="none"
@@ -424,9 +434,9 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
                 <Building2 className="w-5 h-5 text-[#1D63FF]" />
               </div>
               <div className="text-xs font-bold text-slate-900 leading-tight">
-                Mini Blood Bank / Hospital
+                Mini Bank / Hospital
               </div>
-              <div className="text-[10px] text-slate-500 mt-0.5">Manage blood resources</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">Requires admin approval</div>
               <svg
                 viewBox="0 0 180 24"
                 preserveAspectRatio="none"
@@ -440,6 +450,7 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
             </button>
           </div>
         </div>
+        )}
 
         {/* Error Banner */}
         {error && (
@@ -562,9 +573,10 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
                 <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
                 <input
                   type="tel"
+                  required={selectedRole !== 'donor'}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+251 9XX XXX XXX"
+                  placeholder="+251911223344"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#1D63FF] focus:ring-2 focus:ring-blue-500/20 text-slate-900 text-xs pl-9 pr-3 py-2 outline-none transition-all placeholder:text-slate-400"
                 />
               </div>
@@ -625,30 +637,69 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
                 </button>
               </div>
             ) : (
-              <div className="space-y-1.5">
-                <div className="relative">
-                  <Building2 className="w-4 h-4 text-[#1D63FF] absolute left-3 top-2.5 pointer-events-none" />
-                  <select
-                    value={hospitalId}
-                    onChange={(e) => setHospitalId(e.target.value)}
-                    aria-label="Affiliated Hospital or Mini Blood Bank"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#1D63FF] text-slate-900 text-xs pl-9 pr-3 py-2 outline-none"
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFacilityType('mini_blood_bank')}
+                    className={`py-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
+                      facilityType === 'mini_blood_bank'
+                        ? 'border-[#1D63FF] bg-blue-50 text-[#1D63FF]'
+                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
                   >
-                    {hospitals.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {h.name}
-                      </option>
-                    ))}
-                  </select>
+                    Mini Blood Bank
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFacilityType('hospital')}
+                    className={`py-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
+                      facilityType === 'hospital'
+                        ? 'border-[#1D63FF] bg-blue-50 text-[#1D63FF]'
+                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    Hospital / Clinic
+                  </button>
                 </div>
-                <div className="flex items-center justify-between px-1 text-[11px] text-slate-500">
-                  <span>New facility not listed?</span>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="relative">
+                    <Building2 className="w-3.5 h-3.5 text-[#1D63FF] absolute left-3 top-2.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      value={facilityName}
+                      onChange={(e) => setFacilityName(e.target.value)}
+                      placeholder={facilityType === 'mini_blood_bank' ? 'Mini Bank Name' : 'Hospital Name'}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#1D63FF] text-slate-900 text-xs pl-8 pr-2.5 py-2 outline-none"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={licenseNumber}
+                    onChange={(e) => setLicenseNumber(e.target.value)}
+                    placeholder="MOH License # (e.g. MOH-2026-01)"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#1D63FF] text-slate-900 text-xs px-3 py-2 outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
+                  <button
+                    type="button"
+                    onClick={detectDonorLocation}
+                    className="inline-flex items-center gap-1 text-[#1D63FF] font-semibold hover:underline cursor-pointer"
+                  >
+                    <MapPin className="w-3 h-3" />
+                    <span>{geoStatus === 'success' ? 'GPS Ready' : 'Detect GPS'}</span>
+                  </button>
                   <Link
-                    to="/register-hospital"
+                    to={`/register-hospital?type=${facilityType}`}
                     onClick={onClose}
                     className="font-semibold text-[#1D63FF] hover:underline"
                   >
-                    Register Hospital / Mini Bank →
+                    Open Full Map Picker →
                   </Link>
                 </div>
               </div>
@@ -665,7 +716,9 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
                 <>
                   <UserPlus className="w-4 h-4" />
                   <span>
-                    {selectedRole === 'donor' ? 'Create Donor Account' : 'Create Staff Account'}
+                    {selectedRole === 'donor'
+                      ? 'Register Donor Account'
+                      : `Register ${facilityType === 'mini_blood_bank' ? 'Mini Bank' : 'Hospital'} for Approval`}
                   </span>
                 </>
               )}

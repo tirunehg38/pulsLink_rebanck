@@ -39,6 +39,7 @@ test('Remote Hospital Registration & Approval API Suite', async (t) => {
         error: null
       };
     },
+    updateUserById: async () => ({ data: null, error: null }),
     deleteUser: async () => ({ data: null, error: null })
   };
 
@@ -340,6 +341,30 @@ test('Remote Hospital Registration & Approval API Suite', async (t) => {
     const body = await res.json();
     assert.equal(body.success, true);
     assert.equal(body.hospitalId, hospitalId);
+  });
+
+  await t.test('POST /api/hospitals/register-remote - 201 on mini_blood_bank with spaced phone', async () => {
+    const res = await fetch(`${base}/api/hospitals/register-remote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        hospitalName: 'Tana Mini Blood Bank',
+        facilityType: 'mini_blood_bank',
+        licenseNumber: 'MOH-MBB-2026-001',
+        officialEmail: 'tana@minibank.et',
+        phone: '+251 58 220 1234',
+        address: 'Kebele 05, Bahir Dar',
+        latitude: 11.5936,
+        longitude: 37.3908,
+        adminFullName: 'Dr. Hanna Tesfaye',
+        adminEmail: 'hanna@minibank.et',
+        adminPassword: 'Password123'
+      })
+    });
+    assert.equal(res.status, 201);
+    const body = await res.json();
+    assert.equal(body.success, true);
+    assert.equal(body.facilityType, 'mini_blood_bank');
   });
 
   // 4. POST /api/admin/reject-hospital/:id Tests

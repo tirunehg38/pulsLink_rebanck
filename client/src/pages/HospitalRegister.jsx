@@ -8,7 +8,8 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap, useMapEvents } from 'react-leaflet';
 import {
   Building2,
@@ -74,13 +75,17 @@ function MapCenterController({ position }) {
 
 export default function HospitalRegister() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { signIn } = useAuth();
   const { darkMode } = useTheme();
 
+  const initialType = searchParams.get('type') === 'hospital' ? 'hospital' : 'mini_blood_bank';
+
   // 1. Facility Details State
-  const [facilityType, setFacilityType] = useState('hospital'); // 'mini_blood_bank' | 'hospital'
+  const [facilityType, setFacilityType] = useState(initialType); // 'mini_blood_bank' | 'hospital'
   const [parentFacilityId, setParentFacilityId] = useState('');
   const [parentOptions, setParentOptions] = useState([]);
-  const [acceptsVoluntaryDonors, setAcceptsVoluntaryDonors] = useState(false);
+  const [acceptsVoluntaryDonors, setAcceptsVoluntaryDonors] = useState(initialType === 'mini_blood_bank');
   const [dailyDonorCapacity, setDailyDonorCapacity] = useState(25);
   const [hospitalName, setHospitalName] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
@@ -182,6 +187,11 @@ export default function HospitalRegister() {
       setError('Official facility contact phone is required.');
       return;
     }
+    const normalizedPhone = phone.trim().replace(/[\s\-()]/g, '');
+    if (!/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) {
+      setError('Contact phone must follow international E.164 format (e.g. +251582201234).');
+      return;
+    }
     if (!adminFullName.trim()) {
       setError('Hospital representative full name is required.');
       return;
@@ -217,7 +227,7 @@ export default function HospitalRegister() {
         dailyDonorCapacity: acceptsVoluntaryDonors ? Number(dailyDonorCapacity) || 25 : 0,
         licenseNumber: licenseNumber.trim(),
         officialEmail: officialEmail.trim(),
-        phone: phone.trim(),
+        phone: normalizedPhone,
         address: address.trim() || 'Bahir Dar, Amhara Region',
         latitude: lat,
         longitude: lng,
@@ -227,6 +237,9 @@ export default function HospitalRegister() {
       };
 
       await api.post('/api/hospitals/register-remote', payload);
+
+      // Sign the representative in immediately so /registration-pending has a live session
+      await signIn({ email: adminEmail.trim(), password: adminPassword }).catch(() => {});
 
       // On successful submission redirect to pending screen
       navigate('/registration-pending', {

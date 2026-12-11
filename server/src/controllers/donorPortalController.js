@@ -3,7 +3,7 @@ import { queryResult as result, validateId, badRequest } from '../routes/routeHe
 import { parseLocationCoordinates, calculateHaversineDistanceMeters } from '../services/aiHospitalMatcher.js';
 
 export function portalFailure(res, error) {
-  const status = error.status || ({ P0002: 404, '22023': 400, '23505': 409 }[error.code]) || 500;
+  const status = error.status || ({ P0002: 404, P0003: 409, '22023': 400, '23505': 409 }[error.code]) || 500;
   if (status === 500) console.error('Donor portal request failed', error.code || error.message);
   return res.status(status).json({ error: status === 500 ? 'Unable to load or save donor portal records. Check that migration 009 has been applied.' : error.code === '23505' ? 'You already have an upcoming appointment.' : error.message });
 }
@@ -19,14 +19,14 @@ export async function getPortalRecords(req, res) {
       result(db.from('donor_appointments').select('*, hospitals(name)').eq('donor_id', donor.id).order('scheduled_at', { ascending: true })),
       result(db.from('donor_screenings').select('*').eq('donor_id', donor.id).order('created_at', { ascending: false }).limit(1)),
       result(db.from('donor_preferences').select('*').eq('donor_id', donor.id).maybeSingle()),
-      result(db.from('donor_responses').select('alert_id, units_donated, confirmed_at, emergency_alerts(blood_type, hospitals(name))').eq('donor_id', donor.id).eq('donation_status', 'confirmed').order('confirmed_at', { ascending: false })),
+      result(db.from('donor_responses').select('alert_id, units_donated, confirmed_at, emergency_alerts(blood_type, hospitals!emergency_alerts_hospital_id_fkey(name))').eq('donor_id', donor.id).eq('donation_status', 'confirmed').order('confirmed_at', { ascending: false })),
       result(db.from('dispatch_sms_outbox').select('alert_id').eq('donor_id', donor.id).eq('kind', 'dispatch')),
       result(db.from('donor_responses').select('alert_id, response').eq('donor_id', donor.id)),
       result(db.from('donor_account_requests').select('id, status, created_at').eq('donor_id', donor.id).maybeSingle())
     ]);
     const handled = new Set((responses || []).map(item => item.alert_id));
     const ids = [...new Set((invitations || []).map(item => item.alert_id))].filter(id => !handled.has(id));
-    const alerts = ids.length ? await result(db.from('emergency_alerts').select('*, hospitals(name)').in('id', ids).in('status', ['pending', 'matching']).order('created_at', { ascending: false })) : [];
+    const alerts = ids.length ? await result(db.from('emergency_alerts').select('*, hospitals!emergency_alerts_hospital_id_fkey(name)').in('id', ids).in('status', ['pending', 'matching']).order('created_at', { ascending: false })) : [];
     const voluntaryDonations = (appointments || [])
       .filter(item => item.status === 'completed' && item.confirmed_at)
       .map(item => ({

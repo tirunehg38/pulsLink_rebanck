@@ -300,7 +300,7 @@ export async function getAlerts(req, res) {
         status,
         notes,
         created_at,
-        hospitals (
+        hospitals!emergency_alerts_hospital_id_fkey (
           name
         )
       `)
@@ -359,7 +359,7 @@ export async function getAlertById(req, res) {
         status,
         notes,
         created_at,
-        hospitals (
+        hospitals!emergency_alerts_hospital_id_fkey (
           id,
           name
         )
@@ -386,7 +386,7 @@ export async function getAlertById(req, res) {
         donors (
           id,
           blood_type,
-          profiles (
+          profiles!donors_profile_id_fkey (
             full_name,
             phone_number
           )

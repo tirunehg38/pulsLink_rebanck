@@ -69,7 +69,7 @@ export function AuthProvider({ children }) {
           // 2. Direct Supabase Fallback: query public.profiles
           const { data: profileRow, error: pError } = await supabase
             .from('profiles')
-            .select('id, full_name, phone_number, role')
+            .select('id, full_name, phone_number, role, hospital_id')
             .eq('id', userId)
             .maybeSingle();
 
@@ -113,7 +113,7 @@ export function AuthProvider({ children }) {
               const { data: donorRow } = await supabase
                 .from('donors')
                 .select('id, blood_type, available, last_donation_date')
-                .eq('id', userId)
+                .eq('profile_id', userId)
                 .maybeSingle();
 
               if (donorRow) {

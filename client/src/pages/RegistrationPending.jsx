@@ -5,9 +5,10 @@
  * and is awaiting official verification from the System Administrator.
  */
 
-import React, { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { dashboardPath } from '../lib/roleRouting.js';
 import { useTheme } from '../context/ThemeContext.jsx';
 import {
   Clock,
@@ -44,24 +45,37 @@ export default function RegistrationPending() {
     user?.email ||
     '—';
 
-  // Check if admin has already approved the hospital
+  // Automatically redirect once approved
+  useEffect(() => {
+    if (['hospital_staff', 'mini_bank_staff', 'admin', 'central_admin'].includes(profile?.role)) {
+      const dest = dashboardPath(profile.role);
+      navigate(dest === '/hospital' ? '/hospital/dashboard' : dest === '/admin' ? '/admin/dashboard' : dest, { replace: true });
+    }
+  }, [profile?.role, navigate]);
+
+  // Check if admin has already approved the facility
   const handleCheckStatus = async () => {
+    if (!user) {
+      navigate('/login', { state: { from: { pathname: '/registration-pending' } } });
+      return;
+    }
     setRefreshing(true);
     setNotice(null);
     try {
       const updatedProfile = await refreshProfile();
-      if (updatedProfile?.role === 'hospital_staff') {
+      if (['hospital_staff', 'mini_bank_staff', 'admin', 'central_admin'].includes(updatedProfile?.role)) {
+        const dest = dashboardPath(updatedProfile.role);
         setNotice({
           type: 'success',
-          text: 'Congratulations! Your hospital registration has been approved. Redirecting to your dashboard...'
+          text: 'Congratulations! Your facility registration has been approved. Redirecting to your dashboard...'
         });
         setTimeout(() => {
-          navigate('/hospital/dashboard', { replace: true });
-        }, 1200);
+          navigate(dest === '/hospital' ? '/hospital/dashboard' : dest === '/admin' ? '/admin/dashboard' : dest, { replace: true });
+        }, 900);
       } else {
         setNotice({
           type: 'info',
-          text: 'Your registration is still undergoing verification by the Regional Health Bureau.'
+          text: 'Your registration is still undergoing verification by the Central Blood Bank Admin.'
         });
       }
     } catch (err) {
@@ -230,34 +244,46 @@ export default function RegistrationPending() {
 
           {/* Actions */}
           <div className="pt-2 flex flex-col sm:flex-row gap-3">
-            <button
-              type="button"
-              onClick={handleCheckStatus}
-              disabled={refreshing}
-              className="flex-1 bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 disabled:opacity-50 text-white text-xs font-bold py-3 rounded-full transition-all shadow-[0_10px_24px_rgba(29,99,255,0.3)] flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {refreshing ? (
-                <LoadingSpinner size="sm" />
-              ) : (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Check Verification Status</span>
-                </>
-              )}
-            </button>
+            {user ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleCheckStatus}
+                  disabled={refreshing}
+                  className="flex-1 bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 disabled:opacity-50 text-white text-xs font-bold py-3 rounded-full transition-all shadow-[0_10px_24px_rgba(29,99,255,0.3)] flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {refreshing ? (
+                    <LoadingSpinner size="sm" />
+                  ) : (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Check Verification Status</span>
+                    </>
+                  )}
+                </button>
 
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className={`px-5 py-3 rounded-full border text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer ${
-                darkMode
-                  ? 'bg-[#090D16] hover:bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
-                  : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700 hover:text-slate-900'
-              }`}
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className={`px-5 py-3 rounded-full border text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer ${
+                    darkMode
+                      ? 'bg-[#090D16] hover:bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                      : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out</span>
+                </button>
+              </>
+            ) : (
+              <Link
+                to="/login"
+                className="flex-1 bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 text-white text-xs font-bold py-3 rounded-full transition-all shadow-[0_10px_24px_rgba(29,99,255,0.3)] flex items-center justify-center gap-2"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>Sign In to Check Verification Status</span>
+              </Link>
+            )}
           </div>
         </div>
       </div>
