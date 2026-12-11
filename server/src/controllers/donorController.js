@@ -4,6 +4,21 @@ export const STANDARD_BLOOD_TYPES = Object.freeze([
   'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'
 ]);
 
+const E164_PHONE_REGEX = /^\+[1-9][0-9]{7,14}$/;
+const DEFAULT_BAHIR_DAR_COORDS = { latitude: 11.5936, longitude: 37.3908 };
+
+export function normalizeE164Phone(rawPhone) {
+  if (rawPhone === undefined || rawPhone === null) return null;
+  const cleaned = String(rawPhone).replace(/[\s\-()]/g, '').trim();
+  if (!cleaned) return null;
+  if (!E164_PHONE_REGEX.test(cleaned)) {
+    const error = new Error('Phone number must be in international E.164 format (e.g. +251911223344).');
+    error.status = 400;
+    throw error;
+  }
+  return cleaned;
+}
+
 function normalizeBloodType(bloodType) {
   if (typeof bloodType !== 'string') return null;
   const upper = bloodType.trim().toUpperCase();
@@ -31,10 +46,167 @@ function handleDonorError(res, error, defaultMessage = 'Unable to process donor 
   if (status === 500) {
     console.error(defaultMessage, error);
   }
-  const message = error.status === 400 || error.code === 'P0002' || error.code === 'P0003'
+  const message = error.status === 400 || error.status === 409 || error.code === 'P0002' || error.code === 'P0003'
     ? error.message
     : (status === 500 ? defaultMessage : error.message);
   return res.status(status).json({ error: message });
+}
+
+/**
+ * POST /api/donors/register-remote
+ * Public self-registration for voluntary donors.
+ * Creates an immediately confirmed Supabase Auth account + donor profile without requiring admin approval.
+ */
+export async function registerRemoteDonor(req, res) {
+  let createdAuthUserId = null;
+  try {
+    const {
+      fullName,
+      email,
+      password,
+      phone,
+      bloodType,
+      latitude,
+      longitude,
+      available,
+      smsNotificationsEnabled
+    } = req.body || {};
+
+    if (typeof fullName !== 'string' || !fullName.trim() || fullName.trim().length > 200) {
+      return res.status(400).json({ error: 'Full name is required.' });
+    }
+    if (typeof email !== 'string' || !email.trim() || !email.includes('@')) {
+      return res.status(400).json({ error: 'Valid email address is required.' });
+    }
+    if (typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = fullName.trim();
+    const cleanPhone = normalizeE164Phone(phone);
+
+    let normalizedBloodType = null;
+    if (bloodType !== undefined && bloodType !== null && String(bloodType).trim() !== '') {
+      normalizedBloodType = normalizeBloodType(String(bloodType));
+      if (!normalizedBloodType) {
+        return res.status(400).json({
+          error: `Invalid bloodType '${bloodType}'. Must be one of: ${STANDARD_BLOOD_TYPES.join(', ')}.`
+        });
+      }
+    }
+
+    const hasExplicitCoords = latitude !== undefined && latitude !== null && longitude !== undefined && longitude !== null;
+    const lat = hasExplicitCoords ? Number(latitude) : DEFAULT_BAHIR_DAR_COORDS.latitude;
+    const lng = hasExplicitCoords ? Number(longitude) : DEFAULT_BAHIR_DAR_COORDS.longitude;
+    validateCoordinates(lat, lng);
+
+    if (cleanPhone) {
+      const { data: existingPhone } = await db
+        .from('profiles')
+        .select('id')
+        .eq('phone_number', cleanPhone)
+        .maybeSingle();
+      if (existingPhone) {
+        return res.status(409).json({ error: 'An account with this phone number already exists.' });
+      }
+    }
+
+    const { data: authData, error: authErr } = await db.auth.admin.createUser({
+      email: cleanEmail,
+      password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: cleanName,
+        phone_number: cleanPhone,
+        role: 'donor'
+      }
+    });
+
+    if (authErr || !authData?.user) {
+      const msg = authErr?.message?.toLowerCase() || '';
+      if (msg.includes('already') || msg.includes('exists') || authErr?.status === 422) {
+        return res.status(409).json({ error: 'An account with this email address already exists.' });
+      }
+      return res.status(400).json({ error: authErr?.message || 'Unable to create donor account.' });
+    }
+
+    createdAuthUserId = authData.user.id;
+
+    const { error: profileErr } = await db
+      .from('profiles')
+      .upsert({
+        id: createdAuthUserId,
+        full_name: cleanName,
+        phone_number: cleanPhone,
+        role: 'donor',
+        hospital_id: null
+      }, { onConflict: 'id' });
+
+    if (profileErr) {
+      await db.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+      createdAuthUserId = null;
+      if (profileErr.code === '23505') {
+        return res.status(409).json({ error: 'An account with this phone number already exists.' });
+      }
+      throw profileErr;
+    }
+
+    let donorRegistered = false;
+    if (normalizedBloodType) {
+      const isAvailable = typeof available === 'boolean' ? available : true;
+      const isSmsEnabled = typeof smsNotificationsEnabled === 'boolean' ? smsNotificationsEnabled : true;
+      const formattedLocation = formatLocationPoint(lat, lng);
+
+      let rpcSuccessful = false;
+      try {
+        const { data: rpcData, error: rpcError } = await db.rpc('register_or_update_donor', {
+          p_profile_id: createdAuthUserId,
+          p_blood_type: normalizedBloodType,
+          p_phone: cleanPhone,
+          p_longitude: lng,
+          p_latitude: lat,
+          p_available: isAvailable,
+          p_sms_notifications_enabled: isSmsEnabled
+        });
+        if (!rpcError && rpcData?.[0]?.success !== false) {
+          rpcSuccessful = true;
+        }
+      } catch {
+        rpcSuccessful = false;
+      }
+
+      if (!rpcSuccessful) {
+        const { error: donorErr } = await db.from('donors').upsert({
+          profile_id: createdAuthUserId,
+          blood_type: normalizedBloodType,
+          available: isAvailable,
+          sms_notifications_enabled: isSmsEnabled,
+          location: formattedLocation,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'profile_id' });
+
+        if (donorErr) {
+          await db.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+          createdAuthUserId = null;
+          throw donorErr;
+        }
+      }
+      donorRegistered = true;
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: 'Donor account created successfully.',
+      userId: createdAuthUserId,
+      donorRegistered
+    });
+  } catch (error) {
+    if (createdAuthUserId) {
+      await db.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+    }
+    return handleDonorError(res, error, 'Unable to register remote donor account.');
+  }
 }
 
 /**
@@ -62,6 +234,7 @@ export async function registerDonor(req, res) {
     }
 
     validateCoordinates(latitude, longitude);
+    const cleanPhone = normalizeE164Phone(phone);
 
     const isAvailable = typeof available === 'boolean' ? available : true;
     const isSmsEnabled = typeof smsNotificationsEnabled === 'boolean' ? smsNotificationsEnabled : true;
@@ -73,7 +246,7 @@ export async function registerDonor(req, res) {
       const { data: rpcData, error: rpcError } = await db.rpc('register_or_update_donor', {
         p_profile_id: userId,
         p_blood_type: normalizedBloodType,
-        p_phone: typeof phone === 'string' && phone.trim() ? phone.trim() : null,
+        p_phone: cleanPhone,
         p_longitude: longitude,
         p_latitude: latitude,
         p_available: isAvailable,
@@ -90,8 +263,8 @@ export async function registerDonor(req, res) {
     // Direct fallback if RPC is not available or handled by test mock
     if (!rpcSuccessful) {
       const profileUpdates = { role: 'donor' };
-      if (typeof phone === 'string' && phone.trim()) {
-        profileUpdates.phone_number = phone.trim();
+      if (cleanPhone) {
+        profileUpdates.phone_number = cleanPhone;
       }
       await db.from('profiles').update(profileUpdates).eq('id', userId);
 

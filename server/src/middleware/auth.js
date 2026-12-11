@@ -15,7 +15,7 @@ export async function authenticateUser(req, res, next) {
         .json({ error: authError?.message || 'Unauthorized: Invalid or expired token.' });
     }
     const { data: profile, error: profileError } = await supabaseAdmin.from('profiles')
-      .select('id, full_name, phone, role, hospital_id').eq('id', user.id).maybeSingle();
+      .select('id, full_name, phone_number, role, hospital_id').eq('id', user.id).maybeSingle();
     if (profileError) throw profileError;
     if (!profile) return res.status(403).json({ error: 'Forbidden: User profile not registered.' });
 
@@ -48,7 +48,7 @@ export async function authenticateUser(req, res, next) {
       id: user.id,
       email: user.email,
       fullName: profile.full_name,
-      phone: profile.phone,
+      phone: profile.phone_number || profile.phone || null,
       role: profile.role,
       hospitalId: resolvedHospitalId
     };

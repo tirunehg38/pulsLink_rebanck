@@ -18,7 +18,8 @@ import {
   Flag,
   Check,
   X,
-  RefreshCw
+  RefreshCw,
+  UserPlus
 } from 'lucide-react';
 import { api } from '../../lib/api.js';
 
@@ -48,6 +49,23 @@ export default function AdminDonorDirectory({ onRefreshStats }) {
   // Medical Verification Toggle Dialog State
   const [verificationTarget, setVerificationTarget] = useState(null);
   const [updatingVerification, setUpdatingVerification] = useState(false);
+
+  // Admin Register Donor Modal State
+  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
+  const [donorForm, setDonorForm] = useState({
+    fullName: '',
+    email: '',
+    password: '',
+    phone: '',
+    bloodType: 'O+',
+    latitude: '11.5936',
+    longitude: '37.3908',
+    available: true,
+    isMedicallyVerified: true,
+    smsNotificationsEnabled: true
+  });
+  const [registeringDonor, setRegisteringDonor] = useState(false);
+  const [registerError, setRegisterError] = useState(null);
 
   // ─────────────────────────────────────────────────────────────
   // Fetch Donors List
@@ -149,6 +167,75 @@ export default function AdminDonorDirectory({ onRefreshStats }) {
     }
   };
 
+  const handleRegisterDonorSubmit = async (e) => {
+    e.preventDefault();
+    setRegisterError(null);
+
+    const normalizedPhone = donorForm.phone.trim().replace(/[\s\-()]/g, '');
+    if (!donorForm.fullName.trim()) {
+      setRegisterError('Donor full name is required.');
+      return;
+    }
+    if (!donorForm.email.trim() || !donorForm.email.includes('@')) {
+      setRegisterError('Valid email address is required.');
+      return;
+    }
+    if (donorForm.password.length < 6) {
+      setRegisterError('Password must be at least 6 characters.');
+      return;
+    }
+    if (!/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) {
+      setRegisterError('Phone number must be in E.164 format (e.g. +251911223344).');
+      return;
+    }
+
+    const lat = Number(donorForm.latitude);
+    const lng = Number(donorForm.longitude);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      setRegisterError('Valid latitude (-90 to 90) and longitude (-180 to 180) are required.');
+      return;
+    }
+
+    setRegisteringDonor(true);
+    try {
+      await api.post('/api/admin/donors', {
+        fullName: donorForm.fullName.trim(),
+        email: donorForm.email.trim(),
+        password: donorForm.password,
+        phone: normalizedPhone,
+        bloodType: donorForm.bloodType,
+        latitude: lat,
+        longitude: lng,
+        available: donorForm.available,
+        isMedicallyVerified: donorForm.isMedicallyVerified,
+        smsNotificationsEnabled: donorForm.smsNotificationsEnabled
+      });
+      setNotice({
+        type: 'success',
+        text: `Donor "${donorForm.fullName.trim()}" (${donorForm.bloodType}) registered and ready to sign in remotely.`
+      });
+      setIsRegisterModalOpen(false);
+      setDonorForm({
+        fullName: '',
+        email: '',
+        password: '',
+        phone: '',
+        bloodType: 'O+',
+        latitude: '11.5936',
+        longitude: '37.3908',
+        available: true,
+        isMedicallyVerified: true,
+        smsNotificationsEnabled: true
+      });
+      fetchDonors();
+      if (onRefreshStats) onRefreshStats();
+    } catch (err) {
+      setRegisterError(err.message || 'Unable to register donor.');
+    } finally {
+      setRegisteringDonor(false);
+    }
+  };
+
   return (
     <div>
       {/* ─────────────────────────────────────────────────────────────
@@ -159,7 +246,16 @@ export default function AdminDonorDirectory({ onRefreshStats }) {
           <h1>Donor Directory & Medical Compliance</h1>
           <p>Supervise regional blood donors, monitor 90-day donation cooldowns, and authorize clinical verifications.</p>
         </div>
-        <div className="admin-header-actions">
+        <div className="admin-header-actions" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            onClick={() => {
+              setRegisterError(null);
+              setIsRegisterModalOpen(true);
+            }}
+            className="btn-primary"
+          >
+            <UserPlus size={15} /> Register Donor
+          </button>
           <button
             onClick={fetchDonors}
             className="btn-secondary"
@@ -377,9 +473,9 @@ export default function AdminDonorDirectory({ onRefreshStats }) {
 
                       <td>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '12px', color: '#475569' }}>
-                          {donor.phone && (
+                          {(donor.phoneNumber || donor.phone) && (
                             <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                              <Phone size={11} color="#64748B" /> {donor.phone}
+                              <Phone size={11} color="#64748B" /> {donor.phoneNumber || donor.phone}
                             </span>
                           )}
                           {donor.email && (
@@ -614,6 +710,180 @@ export default function AdminDonorDirectory({ onRefreshStats }) {
                 {updatingStatus ? 'Updating…' : 'Save Status Change'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* ─────────────────────────────────────────────────────────────
+          6. MODAL: ADMIN REGISTER NEW DONOR
+         ───────────────────────────────────────────────────────────── */}
+      {isRegisterModalOpen && (
+        <div className="admin-modal-backdrop">
+          <div className="admin-modal">
+            <div className="admin-modal-header">
+              <h3 className="admin-modal-title">Register Voluntary Blood Donor</h3>
+              <button
+                onClick={() => setIsRegisterModalOpen(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleRegisterDonorSubmit}>
+              <div className="admin-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {registerError && (
+                  <div style={{ padding: '10px 14px', borderRadius: '8px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: '12.5px' }}>
+                    {registerError}
+                  </div>
+                )}
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Abebe Bikila"
+                    value={donorForm.fullName}
+                    onChange={(e) => setDonorForm({ ...donorForm, fullName: e.target.value })}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px' }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
+                      Email Address *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="donor@example.com"
+                      value={donorForm.email}
+                      onChange={(e) => setDonorForm({ ...donorForm, email: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
+                      Login Password *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      placeholder="Min. 6 characters"
+                      value={donorForm.password}
+                      onChange={(e) => setDonorForm({ ...donorForm, password: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
+                      Phone Number (E.164) *
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      placeholder="+251911223344"
+                      value={donorForm.phone}
+                      onChange={(e) => setDonorForm({ ...donorForm, phone: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
+                      Blood Group *
+                    </label>
+                    <select
+                      value={donorForm.bloodType}
+                      onChange={(e) => setDonorForm({ ...donorForm, bloodType: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', background: '#fff' }}
+                    >
+                      {BLOOD_TYPES.map((bt) => (
+                        <option key={bt} value={bt}>{bt}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
+                      Latitude
+                    </label>
+                    <input
+                      type="number"
+                      step="0.0001"
+                      required
+                      value={donorForm.latitude}
+                      onChange={(e) => setDonorForm({ ...donorForm, latitude: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
+                      Longitude
+                    </label>
+                    <input
+                      type="number"
+                      step="0.0001"
+                      required
+                      value={donorForm.longitude}
+                      onChange={(e) => setDonorForm({ ...donorForm, longitude: e.target.value })}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#F8FAFC', fontSize: '12.5px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={donorForm.available}
+                      onChange={(e) => setDonorForm({ ...donorForm, available: e.target.checked })}
+                    />
+                    Available for Emergency Dispatch immediately
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={donorForm.isMedicallyVerified}
+                      onChange={(e) => setDonorForm({ ...donorForm, isMedicallyVerified: e.target.checked })}
+                    />
+                    Mark as Medically Verified
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={donorForm.smsNotificationsEnabled}
+                      onChange={(e) => setDonorForm({ ...donorForm, smsNotificationsEnabled: e.target.checked })}
+                    />
+                    Enable Emergency SMS Notifications
+                  </label>
+                </div>
+              </div>
+              <div className="admin-modal-footer">
+                <button
+                  type="button"
+                  onClick={() => setIsRegisterModalOpen(false)}
+                  className="btn-secondary"
+                  disabled={registeringDonor}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={registeringDonor}
+                >
+                  {registeringDonor ? 'Registering…' : 'Register Donor'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

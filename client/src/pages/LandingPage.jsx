@@ -106,6 +106,11 @@ export default function LandingPage({ initialAuthModal = null }) {
   const [activeNav, setActiveNav] = useState('Home');
   const [demoOpen, setDemoOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState(initialAuthModal);
+  const [prevInitialAuthModal, setPrevInitialAuthModal] = useState(initialAuthModal);
+  if (initialAuthModal !== prevInitialAuthModal) {
+    setPrevInitialAuthModal(initialAuthModal);
+    setAuthModalMode(initialAuthModal);
+  }
   const [footerModal, setFooterModal] = useState(null);
   const [usersCount, setUsersCount] = useState(10);
   const [facilitiesCount, setFacilitiesCount] = useState(500);

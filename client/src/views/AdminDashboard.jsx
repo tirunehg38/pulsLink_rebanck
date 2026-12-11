@@ -144,7 +144,6 @@ export default function AdminDashboard() {
   const pendingHospitalsCount = stats?.hospitals?.pending || 0;
   const centralBank = stats?.centralBank || profile?.centralFacility || null;
   const centralBankName = centralBank?.name || 'Amhara Regional Central Blood Bank';
-  const centralBankUnits = centralBank?.totalUnits ?? null;
   const userInitials = (profile?.fullName || user?.email || 'CB')
     .split(/\s+/)
     .map((p) => p[0])
@@ -168,19 +167,6 @@ export default function AdminDashboard() {
           <Link to="/admin" className="admin-brand-link group" onClick={() => setMobileMenuOpen(false)}>
             <PulseLinkLogo variant="light-text" size="md" subtitle="Central Blood Bank Hub" />
           </Link>
-        </div>
-
-        <div className="admin-central-card">
-          <Building2 size={26} />
-          <div>
-            <span>Central Command</span>
-            <strong>{centralBankName}</strong>
-            <small>
-              {centralBankUnits !== null
-                ? `${centralBankUnits} central units · ${stats?.hospitals?.miniBloodBanks ?? 0} mini banks`
-                : 'Regional Blood Network'}
-            </small>
-          </div>
         </div>
 
         <nav className="admin-nav" aria-label="Central Blood Bank navigation">

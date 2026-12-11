@@ -29,6 +29,18 @@ test('Admin Command Center & Governance API Suite', async (t) => {
   };
 
   // Mock database table operations
+  db.auth.admin = {
+    createUser: async ({ email }) => {
+      if (email === 'existing@donor.org') {
+        const err = new Error('User already registered');
+        err.status = 422;
+        return { data: null, error: err };
+      }
+      return { data: { user: { id: '33333333-3333-4333-8333-333333333333', email } }, error: null };
+    },
+    deleteUser: async () => ({ data: null, error: null })
+  };
+
   db.from = (table) => {
     let eqFilters = {};
     let updatePayload = null;
@@ -402,6 +414,68 @@ test('Admin Command Center & Governance API Suite', async (t) => {
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.success, true);
+  });
+
+  await t.test('POST /api/admin/hospitals - 201 provisions Mini Blood Bank with manager login account', async () => {
+    currentRole = 'admin';
+    const res = await fetch(`${base}/api/admin/hospitals`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-token' },
+      body: JSON.stringify({
+        name: 'South Bahir Dar Mini Blood Bank',
+        facilityType: 'mini_blood_bank',
+        licenseNumber: 'MOH-MBB-2026-77',
+        officialEmail: 'south@minibank.et',
+        phone: '+251 58 220 9988',
+        latitude: 11.58,
+        longitude: 37.39,
+        staffFullName: 'Dr. Selam Kebede',
+        staffEmail: 'selam@minibank.et',
+        staffPassword: 'Password123'
+      })
+    });
+    assert.equal(res.status, 201);
+    const data = await res.json();
+    assert.equal(data.success, true);
+    assert.equal(data.staffAccount.email, 'selam@minibank.et');
+    assert.equal(data.staffAccount.role, 'mini_bank_staff');
+  });
+
+  await t.test('POST /api/admin/donors - 403 for non-admin', async () => {
+    currentRole = 'donor';
+    const res = await fetch(`${base}/api/admin/donors`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-token' },
+      body: JSON.stringify({
+        fullName: 'Test Donor',
+        email: 'donor@example.com',
+        password: 'Password123',
+        phone: '+251911223344',
+        bloodType: 'O+'
+      })
+    });
+    assert.equal(res.status, 403);
+  });
+
+  await t.test('POST /api/admin/donors - 201 registers donor from admin dashboard', async () => {
+    currentRole = 'admin';
+    const res = await fetch(`${base}/api/admin/donors`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid-token' },
+      body: JSON.stringify({
+        fullName: 'Birtukan Tadesse',
+        email: 'birtukan@donor.org',
+        password: 'Password123',
+        phone: '+251 911 223 344',
+        bloodType: 'A+',
+        isMedicallyVerified: true
+      })
+    });
+    assert.equal(res.status, 201);
+    const data = await res.json();
+    assert.equal(data.success, true);
+    assert.equal(data.donor.bloodType, 'A+');
+    assert.equal(data.donor.phoneNumber, '+251911223344');
   });
 
   // 6. Global Quick Search

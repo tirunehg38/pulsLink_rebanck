@@ -12,6 +12,37 @@ import { supabaseAdmin as db } from '../config/supabaseAdmin.js';
 import { validateId } from '../routes/routeHelpers.js';
 import { emitHospitalApproved } from '../services/socketService.js';
 import { DEFAULT_OPERATING_HOURS, normalizeFacilityType, staffProfileRoleForFacility } from '../utils/roles.js';
+import { normalizeE164Phone, STANDARD_BLOOD_TYPES } from './donorController.js';
+
+export async function seedHospitalInventory(hospitalId) {
+  const nowIso = new Date().toISOString();
+  const componentRows = STANDARD_BLOOD_TYPES.map((bt) => ({
+    hospital_id: hospitalId,
+    blood_type: bt,
+    blood_component: 'whole_blood',
+    units_available: 0,
+    last_updated: nowIso
+  }));
+
+  let { error } = await db
+    .from('blood_inventory')
+    .upsert(componentRows, { onConflict: 'hospital_id,blood_type,blood_component', ignoreDuplicates: true });
+
+  if (error && (error.code === '42703' || error.code === '42P10')) {
+    const legacyRows = STANDARD_BLOOD_TYPES.map((bt) => ({
+      hospital_id: hospitalId,
+      blood_type: bt,
+      units_available: 0,
+      last_updated: nowIso
+    }));
+    const retry = await db
+      .from('blood_inventory')
+      .upsert(legacyRows, { onConflict: 'hospital_id,blood_type', ignoreDuplicates: true });
+    error = retry.error;
+  }
+
+  return { error };
+}
 
 // Haversine distance helper (Bahir Dar center: 11.5936 N, 37.3908 E)
 const BAHIR_DAR_COORDS = { latitude: 11.5936, longitude: 37.3908 };
@@ -143,9 +174,19 @@ export async function registerRemoteHospital(req, res) {
       });
     }
 
-    // 3. Validate password strength
+    // 3. Validate password strength and phone format
     if (adminPassword.length < 6) {
       return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+    }
+
+    let cleanPhone;
+    try {
+      cleanPhone = normalizeE164Phone(phone);
+    } catch (phoneErr) {
+      return res.status(400).json({ error: phoneErr.message });
+    }
+    if (!cleanPhone) {
+      return res.status(400).json({ error: 'Official facility contact phone is required.' });
     }
 
     // 4. Check for duplicate license number
@@ -161,13 +202,13 @@ export async function registerRemoteHospital(req, res) {
 
     // 5. Create representative account in Supabase Auth
     const { data: authData, error: authErr } = await db.auth.admin.createUser({
-      email: adminEmail.trim(),
+      email: adminEmail.trim().toLowerCase(),
       password: adminPassword,
       email_confirm: true,
       user_metadata: {
         full_name: adminFullName.trim(),
         role: 'pending_staff',
-        phone_number: phone.trim()
+        phone_number: cleanPhone
       }
     });
 
@@ -186,8 +227,8 @@ export async function registerRemoteHospital(req, res) {
     const baseInsert = {
       name: hospitalName.trim(),
       license_number: licenseNumber.trim(),
-      official_email: officialEmail.trim(),
-      contact_phone: phone.trim(),
+      official_email: officialEmail.trim().toLowerCase(),
+      contact_phone: cleanPhone,
       address: address ? address.trim() : 'Bahir Dar, Amhara, Ethiopia',
       verified: false,
       applicant_user_id: authUser.id,
@@ -220,7 +261,7 @@ export async function registerRemoteHospital(req, res) {
 
     if (hospErr) {
       // Rollback auth user to avoid orphan accounts
-      await db.auth.admin.deleteUser(authUser.id);
+      await db.auth.admin.deleteUser(authUser.id).catch(() => {});
       if (hospErr.code === '23505' || hospErr.message?.includes('license_number')) {
         return res.status(400).json({ error: 'Hospital with this license number already exists.' });
       }
@@ -228,15 +269,24 @@ export async function registerRemoteHospital(req, res) {
     }
 
     // 7. Upsert user profile with role 'pending_staff' and link to hospital
-    await db
+    const { error: profileErr } = await db
       .from('profiles')
       .upsert({
         id: authUser.id,
         full_name: adminFullName.trim(),
-        phone_number: phone.trim() || null,
+        phone_number: cleanPhone,
         role: 'pending_staff',
         hospital_id: hospital.id
       }, { onConflict: 'id' });
+
+    if (profileErr) {
+      await db.from('hospitals').delete().eq('id', hospital.id).catch(() => {});
+      await db.auth.admin.deleteUser(authUser.id).catch(() => {});
+      if (profileErr.code === '23505') {
+        return res.status(409).json({ error: 'An account with this phone number already exists.' });
+      }
+      return res.status(500).json({ error: profileErr.message || 'Unable to assign pending facility profile.' });
+    }
 
     return res.status(201).json({
       success: true,
@@ -409,17 +459,7 @@ export async function approveHospital(req, res) {
       }
 
       // Initialize 8 standard blood types in blood_inventory
-      const bloodTypes = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
-      for (const bt of bloodTypes) {
-        await db
-          .from('blood_inventory')
-          .upsert({
-            hospital_id: id,
-            blood_type: bt,
-            units_available: 0,
-            last_updated: new Date().toISOString()
-          }, { onConflict: 'hospital_id,blood_type' });
-      }
+      await seedHospitalInventory(id);
     }
 
     // Retrieve hospital name and applicant for broadcast and auth sync
@@ -430,8 +470,19 @@ export async function approveHospital(req, res) {
       .maybeSingle();
 
     const approvedRole = staffProfileRoleForFacility(updatedHospital?.facility_type);
+    const staffRoleLabel = updatedHospital?.facility_type === 'mini_blood_bank' ? 'mini_bank_admin' : 'hospital_admin';
 
     if (updatedHospital?.applicant_user_id) {
+      // Ensure role matches facility_type even if an older RPC (migration 011) ran
+      try {
+        await db.from('profiles').update({ role: approvedRole, hospital_id: id }).eq('id', updatedHospital.applicant_user_id);
+        await db.from('hospital_staff').upsert({
+          user_id: updatedHospital.applicant_user_id,
+          hospital_id: id,
+          staff_role: staffRoleLabel
+        }, { onConflict: 'user_id' });
+      } catch {}
+
       try {
         await db.auth.admin.updateUserById(updatedHospital.applicant_user_id, {
           user_metadata: { role: approvedRole, hospital_id: id }

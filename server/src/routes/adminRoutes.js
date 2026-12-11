@@ -10,6 +10,7 @@ import {
   removeStaff,
   inviteStaff,
   listDonors,
+  createDonor,
   updateDonorStatus,
   listAlerts,
   overrideAlert,
@@ -70,6 +71,7 @@ adminRoutes.delete('/staff/:userId', removeStaff);
 
 // 4. Donor Directory & Medical Compliance
 adminRoutes.get('/donors', listDonors);
+adminRoutes.post('/donors', createDonor);
 adminRoutes.patch('/donors/:id/status', updateDonorStatus);
 
 // 5. Emergency Dispatch & Clinical Audit Feed

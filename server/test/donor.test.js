@@ -50,6 +50,21 @@ function resetMocks() {
     return { data: { user: { id: currentUserId, email: 'donor@test.org' } }, error: null };
   };
 
+  db.auth.admin = {
+    createUser: async ({ email }) => {
+      if (email === 'existing@donor.org') {
+        const err = new Error('User already registered');
+        err.status = 422;
+        return { data: null, error: err };
+      }
+      return {
+        data: { user: { id: donorUserId, email } },
+        error: null
+      };
+    },
+    deleteUser: async () => ({ data: null, error: null })
+  };
+
   db.from = (table) => {
     const filters = [];
     let updatePayload = null;
@@ -81,6 +96,10 @@ function resetMocks() {
       then(resolve, reject) {
         try {
           if (table === 'profiles') {
+            const phoneFilter = filters.find(f => f[0] === 'phone_number');
+            if (phoneFilter) {
+              return Promise.resolve({ data: null, error: null }).then(resolve, reject);
+            }
             return Promise.resolve({
               data: { id: currentUserId, full_name: 'Test Donor', phone: '+251911223344', role: currentRole },
               error: null
@@ -322,6 +341,50 @@ test('Donor Profile, Location Tracking & Cooldown Suite', async (t) => {
       assert.equal(res.status, 200);
       assert.equal(res.body.cooldown.isInCooldown, false);
       assert.equal(res.body.cooldown.daysRemaining, 0);
+    });
+
+    // 5. POST /api/donors/register-remote (Public immediate registration, no admin verification)
+    await t.test('POST /api/donors/register-remote - Validates phone E.164 format (400)', async () => {
+      resetMocks();
+      const res = await apiRequest('/api/donors/register-remote', 'POST', {
+        fullName: 'Abebe Bikila',
+        email: 'abebe@donor.org',
+        password: 'Password123',
+        phone: '0911223344',
+        bloodType: 'O+'
+      });
+      assert.equal(res.status, 400);
+      assert.match(res.body.error, /E\.164/i);
+    });
+
+    await t.test('POST /api/donors/register-remote - Rejects duplicate email (409)', async () => {
+      resetMocks();
+      const res = await apiRequest('/api/donors/register-remote', 'POST', {
+        fullName: 'Abebe Bikila',
+        email: 'existing@donor.org',
+        password: 'Password123',
+        phone: '+251911223344',
+        bloodType: 'O+'
+      });
+      assert.equal(res.status, 409);
+    });
+
+    await t.test('POST /api/donors/register-remote - Registers donor immediately with normalized phone (201)', async () => {
+      resetMocks();
+      const res = await apiRequest('/api/donors/register-remote', 'POST', {
+        fullName: 'Abebe Bikila',
+        email: 'abebe@donor.org',
+        password: 'Password123',
+        phone: '+251 911 223 344',
+        bloodType: 'O+'
+      });
+      assert.equal(res.status, 201);
+      assert.equal(res.body.success, true);
+      assert.equal(res.body.donorRegistered, true);
+      const rpcCall = rpcCalls.find(c => c.name === 'register_or_update_donor');
+      assert.ok(rpcCall);
+      assert.equal(rpcCall.args.p_phone, '+251911223344');
+      assert.equal(rpcCall.args.p_blood_type, 'O+');
     });
   } finally {
     await new Promise(resolve => server.close(resolve));
