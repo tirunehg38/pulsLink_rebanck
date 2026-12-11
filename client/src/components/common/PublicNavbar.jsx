@@ -2,12 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronDown,
-  LayoutDashboard,
   LogIn,
-  LogOut,
   Menu,
-  ShieldCheck,
-  User,
   X
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext.jsx';
@@ -15,6 +11,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { dashboardPath } from '../../lib/roleRouting.js';
 import PulseLinkLogo from './PulseLinkLogo.jsx';
 import { ThemeToggleButton } from './InteractiveUI.jsx';
+import ProfileAvatarMenu from './ProfileAvatarMenu.jsx';
 
 const FEATURES_MENU = [
   { title: 'Real-Time Dispatch', desc: '15 km spatial donor & hospital matching', modal: 'signup', portalTab: 'dispatch' },
@@ -27,14 +24,6 @@ const RESOURCES_MENU = [
   { title: 'Facility Onboarding', desc: 'Connect a Hospital or Mini Blood Bank', to: '/register-hospital' },
   { title: 'Member Sign In', desc: 'Access your clinical or donor portal', modal: 'signin' }
 ];
-
-function roleLabel(role) {
-  if (role === 'admin' || role === 'central_admin') return 'Central Bank Admin';
-  if (role === 'mini_bank_staff') return 'Mini Bank Staff';
-  if (role === 'hospital_staff') return 'Hospital Staff';
-  if (role === 'pending_staff') return 'Pending Review';
-  return 'Voluntary Donor';
-}
 
 /**
  * Shared Fixed Frosted-Glass Public Navbar.
@@ -49,7 +38,7 @@ export default function PublicNavbar({
   rightAction = null
 }) {
   const { darkMode } = useTheme();
-  const { user, profile, role, needsDonorOnboarding, isUnassignedStaff, signOut } = useAuth();
+  const { user, role, needsDonorOnboarding, isUnassignedStaff } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -134,16 +123,6 @@ export default function PublicNavbar({
       handleAuthOrPortal(item.modal || 'signup');
     }
   };
-
-  const displayName = profile?.fullName || user?.user_metadata?.full_name || user?.email || 'Member';
-  const avatarUrl = user?.user_metadata?.avatar_url || user?.user_metadata?.picture || '';
-  const initials = displayName
-    .split(/\s+/)
-    .map((p) => p[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase() || 'PL';
 
   const navLinkCls = (isActive) =>
     `px-3.5 py-1.5 rounded-full text-sm font-semibold transition-all cursor-pointer ${
@@ -295,108 +274,14 @@ export default function PublicNavbar({
           {rightAction ? (
             rightAction
           ) : user ? (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setOpenDropdown(openDropdown === 'profile' ? null : 'profile')}
-                aria-label="Open user profile menu"
-                className={`inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border transition-all cursor-pointer shadow-xs ${
-                  darkMode
-                    ? 'bg-slate-900/90 hover:bg-slate-800 border-slate-700 text-white'
-                    : 'bg-white/95 hover:bg-blue-50/70 border-slate-200 text-slate-900'
-                }`}
-              >
-                <span className="relative w-8 h-8 rounded-full overflow-hidden bg-gradient-to-br from-[#0B5FFF] to-[#1D63FF] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                  {avatarUrl ? (
-                    <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
-                  ) : (
-                    initials
-                  )}
-                </span>
-                <span className="hidden sm:flex flex-col text-left leading-tight max-w-[130px]">
-                  <span className="text-xs font-bold truncate">{displayName.split(' ')[0]}</span>
-                  <span className={`text-[10px] truncate ${darkMode ? 'text-sky-300' : 'text-[#1D63FF]'}`}>
-                    {roleLabel(role)}
-                  </span>
-                </span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
-              </button>
-
-              {openDropdown === 'profile' && (
-                <div
-                  className={`absolute right-0 mt-2 w-64 rounded-2xl shadow-2xl border p-2.5 z-50 backdrop-blur-xl ${
-                    darkMode
-                      ? 'bg-slate-900/95 text-slate-100 border-slate-700/90'
-                      : 'bg-white/95 text-slate-900 border-slate-200/90'
-                  }`}
-                >
-                  <div className={`px-3 py-2.5 mb-2 rounded-xl border ${darkMode ? 'bg-[#090D16] border-slate-800' : 'bg-slate-50 border-slate-200/80'}`}>
-                    <div className="flex items-center gap-2.5">
-                      <span className="w-9 h-9 rounded-full overflow-hidden bg-gradient-to-br from-[#0B5FFF] to-[#1D63FF] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                        {avatarUrl ? (
-                          <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
-                        ) : (
-                          initials
-                        )}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold truncate">{displayName}</div>
-                        <div className={`text-[10.5px] truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                          {user?.email}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/15 text-[#1D63FF]">
-                      <ShieldCheck className="w-3 h-3" />
-                      {roleLabel(role)}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpenDropdown(null);
-                      navigate(myPortalPath);
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] text-white text-xs font-semibold shadow-sm hover:brightness-110 transition-all cursor-pointer mb-1"
-                  >
-                    <LayoutDashboard className="w-4 h-4" />
-                    <span>Open My Portal</span>
-                  </button>
-
-                  {role === 'donor' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpenDropdown(null);
-                        navigate('/donor/profile');
-                      }}
-                      className={dropdownItemCls}
-                    >
-                      <span className="inline-flex items-center gap-2 text-xs font-semibold">
-                        <User className="w-3.5 h-3.5 text-[#1D63FF]" />
-                        My Donor Profile &amp; Pass
-                      </span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setOpenDropdown(null);
-                      await signOut();
-                      navigate('/', { replace: true });
-                    }}
-                    className={`w-full flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                      darkMode ? 'text-rose-400 hover:bg-rose-950/40' : 'text-rose-600 hover:bg-rose-50'
-                    }`}
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Sign Out</span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <ProfileAvatarMenu
+              portalPath={myPortalPath}
+              portalLabel="Open My Portal"
+              profileRoute={role === 'donor' ? '/donor/profile' : undefined}
+              profileRouteLabel="My Donor Profile & Pass"
+              onSignOutRedirect="/"
+              size={38}
+            />
           ) : (
             <button
               type="button"

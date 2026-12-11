@@ -7,6 +7,7 @@ import { useTheme } from '../context/ThemeContext.jsx';
 import PulseLinkLogo from '../components/common/PulseLinkLogo.jsx';
 import { AnimatedNumber, PageTransition, PortalSkeleton } from '../components/common/InteractiveUI.jsx';
 import PortalQuickNav from '../components/common/PortalQuickNav.jsx';
+import ProfileAvatarMenu from '../components/common/ProfileAvatarMenu.jsx';
 import useHospitalOperations from './hospital/useHospitalOperations.js';
 import { InventoryPanel, RespondersPanel, DispatchesPanel } from './hospital/HospitalPanels.jsx';
 import HospitalDialogs from './hospital/HospitalDialogs.jsx';
@@ -582,19 +583,10 @@ export default function HospitalDashboard() {
             )}
           </div>
 
-          <Link className="donor-account" to="/hospital/settings">
-            <span className="donor-avatar small">
-              {(profile?.fullName || 'Staff')
-                .split(/\s+/)
-                .map((part) => part[0])
-                .slice(0, 2)
-                .join('')}
-            </span>
-            <span>
-              <strong>{profile?.fullName}</strong>
-              <small>{roleDisplayLabel}</small>
-            </span>
-          </Link>
+          <ProfileAvatarMenu
+            profileRoute="/hospital/settings"
+            profileRouteLabel="Facility Settings"
+          />
         </header>
 
         <main className="donor-main">

@@ -29,6 +29,7 @@ import { useTheme } from '../context/ThemeContext.jsx';
 import PulseLinkLogo from '../components/common/PulseLinkLogo.jsx';
 import { PageTransition, PortalSkeleton } from '../components/common/InteractiveUI.jsx';
 import PortalQuickNav from '../components/common/PortalQuickNav.jsx';
+import ProfileAvatarMenu from '../components/common/ProfileAvatarMenu.jsx';
 import { api } from '../lib/api.js';
 
 import AdminRadarOverview from './admin/AdminRadarOverview.jsx';
@@ -57,7 +58,7 @@ const NAVIGATION_ITEMS = [
 ];
 
 export default function AdminDashboard() {
-  const { profile, user, signOut } = useAuth();
+  const { profile, signOut } = useAuth();
   const { isConnected, subscribe } = useSocket();
   const { darkMode } = useTheme();
   const navigate = useNavigate();
@@ -144,12 +145,6 @@ export default function AdminDashboard() {
   const pendingHospitalsCount = stats?.hospitals?.pending || 0;
   const centralBank = stats?.centralBank || profile?.centralFacility || null;
   const centralBankName = centralBank?.name || 'Amhara Regional Central Blood Bank';
-  const userInitials = (profile?.fullName || user?.email || 'CB')
-    .split(/\s+/)
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
 
   return (
     <div className={`personal-dashboard admin-portal portal-shell ${darkMode ? 'portal-dark' : ''}`}>
@@ -267,13 +262,7 @@ export default function AdminDashboard() {
               </button>
             </div>
 
-            <div className="donor-account admin-topbar-account">
-              <span className="donor-avatar small">{userInitials}</span>
-              <span>
-                <strong>{profile?.fullName || 'Central Director'}</strong>
-                <small>Central Blood Bank Admin</small>
-              </span>
-            </div>
+            <ProfileAvatarMenu />
           </div>
         </header>
 

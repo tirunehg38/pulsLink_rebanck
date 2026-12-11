@@ -29,6 +29,7 @@ const server = http.createServer(app);
 const allowedOrigins = parseAllowedOrigins();
 
 app.use(cors({ origin: allowedOrigins, credentials: true }));
+app.use('/api/profiles/me/avatar', express.json({ limit: '256kb' }));
 app.use(express.json({ limit: '16kb' }));
 app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 
