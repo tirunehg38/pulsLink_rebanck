@@ -8,6 +8,7 @@ import PulseLinkLogo from '../components/common/PulseLinkLogo.jsx';
 import { AnimatedNumber, PageTransition, PortalSkeleton } from '../components/common/InteractiveUI.jsx';
 import PortalQuickNav from '../components/common/PortalQuickNav.jsx';
 import ProfileAvatarMenu from '../components/common/ProfileAvatarMenu.jsx';
+import AccountSettingsHub from '../components/common/AccountSettingsHub.jsx';
 import useHospitalOperations from './hospital/useHospitalOperations.js';
 import { InventoryPanel, RespondersPanel, DispatchesPanel } from './hospital/HospitalPanels.jsx';
 import HospitalDialogs from './hospital/HospitalDialogs.jsx';
@@ -203,7 +204,7 @@ function MonthlyChart({ alerts, responses }) {
 }
 
 export default function HospitalDashboard() {
-  const { hospitalId, profile, user, isAdmin, isMiniBankStaff, signOut } = useAuth();
+  const { hospitalId, profile, isAdmin, isMiniBankStaff, signOut } = useAuth();
   const { isConnected } = useSocket();
   const { darkMode } = useTheme();
   const [adminHospitalId, setAdminHospitalId] = useState('');
@@ -584,8 +585,8 @@ export default function HospitalDashboard() {
           </div>
 
           <ProfileAvatarMenu
-            profileRoute="/hospital/settings"
-            profileRouteLabel="Facility Settings"
+            settingsRoute="/hospital/settings"
+            settingsLabel="Profile & Facility Settings"
           />
         </header>
 
@@ -786,26 +787,11 @@ export default function HospitalDashboard() {
                 <Route
                   path="settings"
                   element={
-                    <section className="donor-detail">
-                      <Settings size={35} />
-                      <h2>Hospital &amp; Staff Information</h2>
-                      <dl>
-                        <dt>Hospital</dt>
-                        <dd>{hospitalName}</dd>
-                        <dt>Verification</dt>
-                        <dd>{data?.hospital.verified ? 'Verified facility' : 'Verification pending'}</dd>
-                        <dt>Staff member</dt>
-                        <dd>{profile?.fullName}</dd>
-                        <dt>Email</dt>
-                        <dd>{user?.email}</dd>
-                        <dt>Access</dt>
-                        <dd>{isAdmin ? 'System administrator' : profile?.staff?.staffRole || 'Hospital staff'}</dd>
-                      </dl>
-                      <p>Your facility assignment is managed by the system administrator.</p>
-                      <button className="donor-secondary" onClick={reload}>
-                        Refresh connection and records
-                      </button>
-                    </section>
+                    <AccountSettingsHub
+                      portal="hospital"
+                      facilityId={selectedId}
+                      onFacilityUpdated={reload}
+                    />
                   }
                 />
                 <Route path="*" element={<Navigate to="/hospital" replace />} />
