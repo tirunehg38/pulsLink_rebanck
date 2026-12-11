@@ -1,18 +1,31 @@
-import React, { useState } from 'react';
-import { Mail, Phone, Droplet, ShieldCheck, User } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Camera, Mail, Phone, Droplet, ShieldCheck, Settings, User } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useDonorPortal } from './portalContext.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { GlassTiltCard } from '../../components/common/InteractiveUI.jsx';
 import PulseLinkLogo from '../../components/common/PulseLinkLogo.jsx';
-import { AvatarCircle, getInitials } from '../../components/common/ProfileAvatarMenu.jsx';
+import { AvatarCircle } from '../../components/common/ProfileAvatarMenu.jsx';
+import { getInitials, resizeImageToDataUrl } from '../../lib/avatarUtils.js';
 
 export default function MyProfilePage() {
-  const { profile, user, records, donorLabel, avatarUrl, refreshProfile, mutate, busy } = useDonorPortal();
+  const { profile, user, records, donorLabel, avatarUrl, updateProfileAvatar, refreshProfile, mutate, busy } = useDonorPortal();
   const { darkMode } = useTheme();
+  const fileInputRef = useRef(null);
   const [editing, setEditing] = useState(false);
   const [fullName, setFullName] = useState(profile?.fullName || '');
   const [phoneNumber, setPhoneNumber] = useState(profile?.phoneNumber || '');
+
+  async function handlePhotoUpload(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    await mutate(async () => {
+      const dataUrl = await resizeImageToDataUrl(file, 160);
+      await updateProfileAvatar(dataUrl);
+    }, 'Profile image updated.');
+  }
 
   async function save(event) {
     event.preventDefault();
@@ -76,22 +89,43 @@ export default function MyProfilePage() {
 
       <section className="portal-profile">
         <div className="portal-profile-banner">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            onChange={handlePhotoUpload}
+            className="hidden"
+          />
           <AvatarCircle avatarUrl={avatarUrl} initials={initials} alt={profile?.fullName || 'Donor'} className="donor-avatar" />
           <div>
             <h2>{profile?.fullName}</h2>
             <p>Donor ID: {donorLabel}</p>
             <span className="personal-blood-type">{records?.donor.blood_type || '—'}</span>
           </div>
-          <button
-            className="donor-secondary"
-            onClick={() => {
-              setFullName(profile?.fullName || '');
-              setPhoneNumber(profile?.phoneNumber || '');
-              setEditing(!editing);
-            }}
-          >
-            {editing ? 'Cancel' : 'Edit Profile'}
-          </button>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              className="donor-secondary"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Camera size={15} /> Change Photo
+            </button>
+            <button
+              type="button"
+              className="donor-secondary"
+              onClick={() => {
+                setFullName(profile?.fullName || '');
+                setPhoneNumber(profile?.phoneNumber || '');
+                setEditing(!editing);
+              }}
+            >
+              {editing ? 'Cancel' : 'Edit Profile'}
+            </button>
+            <Link to="/donor/settings" className="donor-secondary no-underline">
+              <Settings size={15} /> Account Settings
+            </Link>
+          </div>
         </div>
 
         {editing ? (

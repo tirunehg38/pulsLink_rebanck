@@ -1,64 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Camera, LayoutDashboard, LogOut, RotateCcw, ShieldCheck, User } from 'lucide-react';
+import { Camera, LayoutDashboard, LogOut, RotateCcw, Settings, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
-
-export function getInitials(name, email, fallback = 'PL') {
-  const source = (name || '').trim();
-  if (source) {
-    const parts = source.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    return source.slice(0, 2).toUpperCase();
-  }
-  if (email) return email.slice(0, 2).toUpperCase();
-  return fallback;
-}
-
-function roleLabel(role) {
-  if (role === 'admin' || role === 'central_admin') return 'Central Bank Admin';
-  if (role === 'mini_bank_staff') return 'Mini Bank Staff';
-  if (role === 'hospital_staff') return 'Hospital Staff';
-  if (role === 'pending_staff') return 'Pending Review';
-  return 'Voluntary Donor';
-}
-
-function resizeImageToDataUrl(file, size = 160) {
-  return new Promise((resolve, reject) => {
-    if (!file || !file.type?.startsWith('image/')) {
-      reject(new Error('Please select a valid image file (PNG, JPG, or WebP).'));
-      return;
-    }
-    if (file.size > 8 * 1024 * 1024) {
-      reject(new Error('Image file must be smaller than 8 MB.'));
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Unable to read the selected image.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Unsupported or corrupted image file.'));
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Browser canvas is unavailable.'));
-          return;
-        }
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      };
-      img.src = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
-  });
-}
+import { getInitials, resizeImageToDataUrl, roleDisplayLabel } from '../../lib/avatarUtils.js';
 
 export function AvatarCircle({
   avatarUrl,
@@ -93,6 +38,9 @@ export default function ProfileAvatarMenu({
   portalLabel,
   profileRoute,
   profileRouteLabel = 'My Profile',
+  settingsRoute,
+  settingsLabel = 'Profile & Settings',
+  onOpenSettings,
   onSignOutRedirect = '/login',
   size = 42
 }) {
@@ -229,7 +177,7 @@ export default function ProfileAvatarMenu({
             </div>
             <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/15 text-[#1D63FF]">
               <ShieldCheck className="w-3 h-3" />
-              {roleLabel(role)}
+              {roleDisplayLabel(role)}
             </div>
           </div>
 
@@ -275,7 +223,22 @@ export default function ProfileAvatarMenu({
             </button>
           )}
 
-          {profileRoute && (
+          {(settingsRoute || onOpenSettings) && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                if (onOpenSettings) onOpenSettings();
+                else if (settingsRoute) navigate(settingsRoute);
+              }}
+              className={itemCls}
+            >
+              <Settings className="w-3.5 h-3.5 text-[#1D63FF]" />
+              <span>{settingsLabel}</span>
+            </button>
+          )}
+
+          {profileRoute && profileRoute !== settingsRoute && (
             <button
               type="button"
               onClick={() => {

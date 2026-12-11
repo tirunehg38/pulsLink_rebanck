@@ -21,7 +21,8 @@ import {
   Heart,
   Brain,
   GitBranch,
-  ArrowLeftRight
+  ArrowLeftRight,
+  Settings
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
@@ -30,6 +31,7 @@ import PulseLinkLogo from '../components/common/PulseLinkLogo.jsx';
 import { PageTransition, PortalSkeleton } from '../components/common/InteractiveUI.jsx';
 import PortalQuickNav from '../components/common/PortalQuickNav.jsx';
 import ProfileAvatarMenu from '../components/common/ProfileAvatarMenu.jsx';
+import AccountSettingsHub from '../components/common/AccountSettingsHub.jsx';
 import { api } from '../lib/api.js';
 
 import AdminRadarOverview from './admin/AdminRadarOverview.jsx';
@@ -54,7 +56,8 @@ const NAVIGATION_ITEMS = [
   { id: 'hospitals', label: 'Mini Banks & Hospitals', icon: GitBranch, hasPendingBadge: true },
   { id: 'staff', label: 'Staff & Roles', icon: ShieldCheck },
   { id: 'donors', label: 'Voluntary Donors', icon: Users },
-  { id: 'dispatches', label: 'Emergency Dispatches', icon: Send }
+  { id: 'dispatches', label: 'Emergency Dispatches', icon: Send },
+  { id: 'settings', label: 'Profile & Settings', icon: Settings }
 ];
 
 export default function AdminDashboard() {
@@ -262,7 +265,10 @@ export default function AdminDashboard() {
               </button>
             </div>
 
-            <ProfileAvatarMenu />
+            <ProfileAvatarMenu
+              onOpenSettings={() => handleSelectTab('settings')}
+              settingsLabel="Profile & Settings"
+            />
           </div>
         </header>
 
@@ -365,6 +371,15 @@ export default function AdminDashboard() {
               {activeTab === 'dispatches' && (
                 <AdminDispatchAudit
                   onRefreshStats={() => loadDashboardStats()}
+                />
+              )}
+
+              {activeTab === 'settings' && (
+                <AccountSettingsHub
+                  portal="admin"
+                  facilityId={centralBank?.id}
+                  onFacilityUpdated={() => loadDashboardStats(true)}
+                  onNavigateTab={handleSelectTab}
                 />
               )}
             </PageTransition>

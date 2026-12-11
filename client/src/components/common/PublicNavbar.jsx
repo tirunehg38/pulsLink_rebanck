@@ -277,8 +277,18 @@ export default function PublicNavbar({
             <ProfileAvatarMenu
               portalPath={myPortalPath}
               portalLabel="Open My Portal"
+              settingsRoute={
+                role === 'donor'
+                  ? '/donor/settings'
+                  : role === 'hospital_staff' || role === 'mini_bank_staff'
+                    ? '/hospital/settings'
+                    : role === 'admin' || role === 'central_admin'
+                      ? '/admin/settings'
+                      : undefined
+              }
+              settingsLabel="Profile & Settings"
               profileRoute={role === 'donor' ? '/donor/profile' : undefined}
-              profileRouteLabel="My Donor Profile & Pass"
+              profileRouteLabel="Digital Donor Pass"
               onSignOutRedirect="/"
               size={38}
             />
