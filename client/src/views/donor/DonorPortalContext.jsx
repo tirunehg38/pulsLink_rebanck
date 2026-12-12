@@ -14,7 +14,12 @@ export function DonorPortalProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNoticeState] = useState('');
+  const [noticeType, setNoticeType] = useState('notice');
+  const setNotice = useCallback((text, type = 'notice') => {
+    setNoticeState(text);
+    setNoticeType(type);
+  }, []);
   const sequence = useRef(0);
   const reload = useCallback(async () => {
     const current = ++sequence.current;
@@ -46,9 +51,9 @@ export function DonorPortalProvider({ children }) {
     return () => { invalidate(); clearInterval(clock); window.removeEventListener('focus', reload); events.forEach(event => socket.off(event, reload)); };
   }, [reload]);
   async function mutate(action, message) {
-    setBusy(true); setNotice('');
-    try { await action(); await reload(); setNotice(message); return true; }
-    catch (err) { setNotice(err.message); return false; }
+    setBusy(true); setNotice('', 'notice');
+    try { await action(); await reload(); setNotice(message, 'notice'); return true; }
+    catch (err) { setNotice(err.message, 'error'); return false; }
     finally { setBusy(false); }
   }
   const changeAvailability = value => mutate(() => api.patch('/api/donors/me/availability', { available: value }), 'Availability saved.');
@@ -67,10 +72,10 @@ export function DonorPortalProvider({ children }) {
       await reload();
       setHospitals(nearby);
       if (centersRes?.centers) setNearestCenters(centersRes.centers);
-      setNotice('Current location updated. Nearest Mini Blood Banks sorted by distance.');
-    } catch (err) { setNotice(err.message || 'Location access was denied.'); }
+      setNotice('Current location updated. Nearest Mini Blood Banks sorted by distance.', 'notice');
+    } catch (err) { setNotice(err.message || 'Location access was denied.', 'error'); }
     finally { setBusy(false); }
   };
   const donorLabel = records?.donor?.id ? `PL-${records.donor.id.replace(/-/g, '').slice(-8).toUpperCase()}` : '—';
-  return <Context.Provider value={{ ...auth, now, records, hospitals, nearestCenters, position, setPosition, search, setSearch, loading, busy, error, notice, setNotice, reload, mutate, changeAvailability, shareLocation, donorLabel }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...auth, now, records, hospitals, nearestCenters, position, setPosition, search, setSearch, loading, busy, error, notice, noticeType, setNotice, reload, mutate, changeAvailability, shareLocation, donorLabel }}>{children}</Context.Provider>;
 }

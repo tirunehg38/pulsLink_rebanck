@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Award, Calendar, Download, Droplet, Eye, ShieldCheck, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Award, Calendar, Download, Droplet, Eye, Printer, ShieldCheck, X } from 'lucide-react';
 import { useDonorPortal } from './portalContext.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { AnimatedNumber, GlassTiltCard } from '../../components/common/InteractiveUI.jsx';
@@ -13,6 +13,7 @@ function downloadCertificate(item, donorLabel) {
     `Confirmed: ${new Date(item.confirmed_at).toLocaleString()}`,
     `Blood type: ${item.emergency_alerts?.blood_type || 'Not recorded'}`,
     `Units: ${item.units_donated}`,
+    ...(item.bag_code ? [`Bag Code: ${item.bag_code}`] : []),
     `Request reference: ${item.alert_id}`,
     '',
     'Exported from the hospital-confirmed donation record in PulseLink.'
@@ -30,6 +31,15 @@ export function RealDonationTable({ limit }) {
   const { darkMode } = useTheme();
   const [previewItem, setPreviewItem] = useState(null);
   const donations = records?.donations || [];
+
+  useEffect(() => {
+    if (!previewItem) return;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setPreviewItem(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewItem]);
 
   return (
     <>
@@ -81,6 +91,7 @@ export function RealDonationTable({ limit }) {
       {/* Blurred-Backdrop Interactive Certificate Modal */}
       {previewItem && (
         <div
+          id="pulselink-certificate-print"
           className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setPreviewItem(null)}
         >
@@ -99,7 +110,7 @@ export function RealDonationTable({ limit }) {
                     type="button"
                     aria-label="Close certificate preview"
                     onClick={() => setPreviewItem(null)}
-                    className={`p-1.5 rounded-full cursor-pointer ${
+                    className={`print-hidden p-1.5 rounded-full cursor-pointer ${
                       darkMode ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-200/70 text-slate-500'
                     }`}
                   >
@@ -140,25 +151,41 @@ export function RealDonationTable({ limit }) {
                     <dt className="opacity-65">Units Donated</dt>
                     <dd className="font-semibold mt-0.5">{previewItem.units_donated} Unit(s)</dd>
                   </div>
+                  {previewItem.bag_code && (
+                    <div>
+                      <dt className="opacity-65">Blood Bag Code</dt>
+                      <dd className="font-mono font-semibold mt-0.5">{previewItem.bag_code}</dd>
+                    </div>
+                  )}
                   <div>
-                    <dt className="opacity-65">Dispatch Ref</dt>
+                    <dt className="opacity-65">Dispatch / Visit Ref</dt>
                     <dd className="font-mono font-semibold mt-0.5 truncate">{previewItem.alert_id}</dd>
                   </div>
                 </dl>
 
-                <div className="flex items-center justify-between gap-3 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-500">
                     <ShieldCheck className="w-4 h-4" />
                     Clinically Verified
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => downloadCertificate(previewItem, donorLabel)}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] text-white text-xs font-semibold shadow-md cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Download Record
-                  </button>
+                  <div className="print-hidden flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="donor-secondary"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      Print / Save PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadCertificate(previewItem, donorLabel)}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] text-white text-xs font-semibold shadow-md cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download
+                    </button>
+                  </div>
                 </div>
               </div>
             </GlassTiltCard>

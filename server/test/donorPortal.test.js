@@ -44,6 +44,24 @@ test('Donor portal ownership and validation', async t => {
     assert.ok(calls.find(call => call.table === 'donor_responses' && call.fields.includes('confirmed_at')).filters.some(([key,value]) => key === 'donation_status' && value === 'confirmed'));
     assert.ok(calls.find(call => call.table === 'donor_responses' && call.fields.includes('confirmed_at')).fields.includes('hospitals!emergency_alerts_hospital_id_fkey(name)'));
   });
+  await t.test('portal returns accepted pending dispatches in activeDispatches with ETA', async () => {
+    const calls = [];
+    mockTables({
+      donors: { id: donorId, available: false, blood_type: 'O-', last_donation_date: null },
+      donor_appointments: [],
+      donor_screenings: [],
+      donor_responses: [{ alert_id: alertId, response: 'accepted', eta_minutes: 20, donation_status: 'pending' }],
+      dispatch_sms_outbox: [{ alert_id: alertId }],
+      emergency_alerts: [{ id: alertId, hospital_id: hospitalId, blood_type: 'O-', status: 'fulfilled', hospitals: { name: 'Felege Hiwot' } }]
+    }, calls);
+    const res = response(); await getPortalRecords({ user: { id: profileId } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body.alerts, []);
+    assert.equal(res.body.activeDispatches.length, 1);
+    assert.equal(res.body.activeDispatches[0].id, alertId);
+    assert.equal(res.body.activeDispatches[0].eta_minutes, 20);
+    assert.equal(res.body.activeDispatches[0].donation_status, 'pending');
+  });
   await t.test('screening rejects incomplete answers and missing consent', async () => {
     assert.throws(() => validateScreening({ chronicIllness: false }, true));
     const answers = { chronicIllness: false, medication: true, recentDonation: false, feelingUnwell: false, recentProcedure: false, recentTravel: false };

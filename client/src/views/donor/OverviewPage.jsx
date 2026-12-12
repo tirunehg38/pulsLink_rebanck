@@ -13,7 +13,7 @@ import { useDonorPortal } from './portalContext.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { AnimatedNumber, GlassTiltCard } from '../../components/common/InteractiveUI.jsx';
 import { RealDonationTable } from './DonationHistoryPage.jsx';
-import { RequestCard } from './EmergencyAlertsPage.jsx';
+import { ActiveDispatchCard, RequestCard } from './EmergencyAlertsPage.jsx';
 import HospitalMap from './HospitalMap.jsx';
 
 function RecoveryArc({ remaining }) {
@@ -88,7 +88,8 @@ export default function OverviewPage() {
           : 'Screening not submitted';
 
   const activeAlerts = records?.alerts || [];
-  const alertHospitalIds = activeAlerts.map((a) => a.hospital_id).filter(Boolean);
+  const activeDispatches = records?.activeDispatches || [];
+  const alertHospitalIds = [...activeDispatches, ...activeAlerts].map((a) => a.hospital_id).filter(Boolean);
 
   return (
     <>
@@ -237,7 +238,19 @@ export default function OverviewPage() {
             </h2>
             <Link to="/donor/hospitals">Find Nearest →</Link>
           </div>
-          {activeAlerts[0] ? (
+          {activeDispatches[0] ? (
+            <div className="donor-alerts">
+              <ActiveDispatchCard
+                dispatch={activeDispatches[0]}
+                isFocused={focusedHospitalId === activeDispatches[0].hospital_id}
+                onFocusMap={() =>
+                  setFocusedHospitalId((prev) =>
+                    prev === activeDispatches[0].hospital_id ? null : activeDispatches[0].hospital_id
+                  )
+                }
+              />
+            </div>
+          ) : activeAlerts[0] ? (
             <div className="donor-alerts">
               <RequestCard
                 alert={activeAlerts[0]}

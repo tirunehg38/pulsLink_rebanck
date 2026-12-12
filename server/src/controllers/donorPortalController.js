@@ -21,7 +21,7 @@ export async function getPortalRecords(req, res) {
       result(db.from('donor_preferences').select('*').eq('donor_id', donor.id).maybeSingle()),
       result(db.from('donor_responses').select('alert_id, units_donated, confirmed_at, emergency_alerts(blood_type, hospitals!emergency_alerts_hospital_id_fkey(name))').eq('donor_id', donor.id).eq('donation_status', 'confirmed').order('confirmed_at', { ascending: false })),
       result(db.from('dispatch_sms_outbox').select('alert_id').eq('donor_id', donor.id).eq('kind', 'dispatch')),
-      result(db.from('donor_responses').select('alert_id, response').eq('donor_id', donor.id)),
+      result(db.from('donor_responses').select('alert_id, response, eta_minutes, donation_status').eq('donor_id', donor.id)),
       result(db.from('donor_account_requests').select('id, status, created_at').eq('donor_id', donor.id).maybeSingle())
     ]);
     const handled = new Set((responses || []).map(item => item.alert_id));
@@ -43,8 +43,45 @@ export async function getPortalRecords(req, res) {
     const mergedDonations = [...(donations || []), ...voluntaryDonations].sort(
       (a, b) => new Date(b.confirmed_at).getTime() - new Date(a.confirmed_at).getTime()
     );
+    const acceptedPendingResponses = (responses || []).filter(
+      item => item.response === 'accepted' && item.donation_status !== 'confirmed' && item.donation_status !== 'no_show'
+    );
+    const acceptedIds = [...new Set(acceptedPendingResponses.map(item => item.alert_id))];
+    let activeDispatches = [];
+    if (acceptedIds.length) {
+      let acceptedAlerts = [];
+      try {
+        acceptedAlerts = await result(
+          db
+            .from('emergency_alerts')
+            .select('*, hospitals!emergency_alerts_hospital_id_fkey(id, name, address, contact_phone, location)')
+            .in('id', acceptedIds)
+            .in('status', ['pending', 'matching', 'fulfilled'])
+            .order('created_at', { ascending: false })
+        );
+      } catch (err) {
+        if (err?.code === '42703' || err?.code === 'PGRST204') {
+          acceptedAlerts = await result(
+            db
+              .from('emergency_alerts')
+              .select('*, hospitals!emergency_alerts_hospital_id_fkey(name)')
+              .in('id', acceptedIds)
+              .in('status', ['pending', 'matching', 'fulfilled'])
+              .order('created_at', { ascending: false })
+          );
+        } else {
+          throw err;
+        }
+      }
+      const responseByAlert = new Map(acceptedPendingResponses.map(item => [item.alert_id, item]));
+      activeDispatches = (acceptedAlerts || []).map(alert => ({
+        ...alert,
+        eta_minutes: responseByAlert.get(alert.id)?.eta_minutes ?? null,
+        donation_status: responseByAlert.get(alert.id)?.donation_status || 'pending'
+      }));
+    }
     const elapsed = donor.last_donation_date ? Math.floor((Date.now() - new Date(donor.last_donation_date).getTime()) / 86400000) : 90;
-    return res.json({ donor: { id: donor.id, blood_type: donor.blood_type, available: donor.available, sms_notifications_enabled: donor.sms_notifications_enabled, last_donation_date: donor.last_donation_date }, daysRemaining: Math.max(0, 90 - elapsed), appointments, screening: screenings?.[0] || null, preferences: preferences || { email_notifications: true, location_sharing: donor.location != null }, donations: mergedDonations, alerts, accountRequest: requests });
+    return res.json({ donor: { id: donor.id, blood_type: donor.blood_type, available: donor.available, sms_notifications_enabled: donor.sms_notifications_enabled, last_donation_date: donor.last_donation_date }, daysRemaining: Math.max(0, 90 - elapsed), appointments, screening: screenings?.[0] || null, preferences: preferences || { email_notifications: true, location_sharing: donor.location != null }, donations: mergedDonations, alerts, activeDispatches, accountRequest: requests });
   } catch (error) { return portalFailure(res, error); }
 }
 export async function saveAppointment(req, res) {

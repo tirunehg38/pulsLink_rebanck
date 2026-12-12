@@ -1,9 +1,102 @@
 import React, { useState } from 'react';
-import { Bell, Clock, MapPin, Navigation, Radio } from 'lucide-react';
+import { Bell, CheckCircle2, Clock, ExternalLink, MapPin, Navigation, Phone, Radio } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useDonorPortal } from './portalContext.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
+import { googleMapsDirectionsUrl } from '../../lib/hospitalCoordinates.js';
 import HospitalMap from './HospitalMap.jsx';
+
+export function ActiveDispatchCard({ dispatch, isFocused = false, onFocusMap }) {
+  const { darkMode } = useTheme();
+  const hospital = dispatch?.hospitals || {};
+  const directionsHref = googleMapsDirectionsUrl(
+    { ...hospital, id: dispatch?.hospital_id },
+    hospital.name || 'Hospital'
+  );
+
+  return (
+    <article
+      className={`rounded-2xl border p-4 transition-all ${
+        isFocused
+          ? 'ring-2 ring-emerald-500 border-emerald-500 shadow-lg'
+          : darkMode
+            ? 'bg-emerald-950/35 border-emerald-500/40'
+            : 'bg-emerald-50/85 border-emerald-300'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-600 text-white">
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          En Route · Accepted Dispatch
+        </span>
+
+        {onFocusMap && dispatch?.hospital_id && (
+          <button
+            type="button"
+            onClick={onFocusMap}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
+              isFocused
+                ? 'bg-emerald-600 text-white border-transparent'
+                : darkMode
+                  ? 'bg-slate-800 border-slate-700 text-emerald-300 hover:bg-slate-700'
+                  : 'bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+            }`}
+          >
+            <Navigation className="w-3 h-3" />
+            <span>{isFocused ? 'Focused on Map' : 'Focus on Map'}</span>
+          </button>
+        )}
+      </div>
+
+      <div className="portal-request-body">
+        <strong className="portal-blood">{dispatch.blood_type}</strong>
+        <div className="min-w-0 flex-1">
+          <h2>{hospital.name || 'Hospital'}</h2>
+          <p>
+            {dispatch.units_needed} unit(s) requested
+            {Number.isFinite(dispatch.eta_minutes) && dispatch.eta_minutes > 0
+              ? ` · Committed ETA: ${dispatch.eta_minutes} min`
+              : ''}
+          </p>
+          {hospital.address && (
+            <small className="block opacity-85 mt-0.5">
+              <MapPin size={12} className="inline mr-1" />
+              {hospital.address}
+            </small>
+          )}
+          <small className="block opacity-75 mt-0.5">
+            <Clock size={12} className="inline mr-1" />
+            Requested {new Date(dispatch.created_at).toLocaleString()}
+          </small>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-emerald-500/20">
+        <a
+          href={directionsHref}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold no-underline"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          Get Directions
+        </a>
+        {hospital.contact_phone && (
+          <a
+            href={`tel:${hospital.contact_phone}`}
+            className="donor-secondary no-underline"
+          >
+            <Phone className="w-3.5 h-3.5" />
+            Call {hospital.contact_phone}
+          </a>
+        )}
+        <span className="text-[11px] opacity-80 ml-auto">
+          Report to hospital blood bank desk upon arrival.
+        </span>
+      </div>
+    </article>
+  );
+}
 
 export function RequestCard({ alert, isFocused = false, onFocusMap }) {
   const { records, busy, mutate } = useDonorPortal();
@@ -120,6 +213,9 @@ export default function EmergencyAlertsPage() {
   const [focusedHospitalId, setFocusedHospitalId] = useState(null);
 
   const allAlerts = records?.alerts || [];
+  const activeDispatches = (records?.activeDispatches || []).filter((item) =>
+    `${item.blood_type} ${item.hospitals?.name}`.toLowerCase().includes(search.toLowerCase())
+  );
   const alerts = allAlerts
     .filter((alert) =>
       `${alert.blood_type} ${alert.hospitals?.name}`.toLowerCase().includes(search.toLowerCase())
@@ -132,8 +228,8 @@ export default function EmergencyAlertsPage() {
           : true
     );
 
-  const activeFocusId = focusedHospitalId || alerts[0]?.hospital_id || null;
-  const alertHospitalIds = alerts.map((a) => a.hospital_id).filter(Boolean);
+  const activeFocusId = focusedHospitalId || activeDispatches[0]?.hospital_id || alerts[0]?.hospital_id || null;
+  const alertHospitalIds = [...activeDispatches, ...alerts].map((a) => a.hospital_id).filter(Boolean);
 
   return (
     <>
@@ -160,6 +256,14 @@ export default function EmergencyAlertsPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         <div className="xl:col-span-7 portal-request-list">
+          {activeDispatches.map((dispatch) => (
+            <ActiveDispatchCard
+              key={dispatch.id}
+              dispatch={dispatch}
+              isFocused={activeFocusId === dispatch.hospital_id}
+              onFocusMap={() => setFocusedHospitalId(dispatch.hospital_id)}
+            />
+          ))}
           {alerts.map((alert) => (
             <RequestCard
               key={alert.id}
@@ -168,7 +272,7 @@ export default function EmergencyAlertsPage() {
               onFocusMap={() => setFocusedHospitalId(alert.hospital_id)}
             />
           ))}
-          {alerts.length === 0 && (
+          {alerts.length === 0 && activeDispatches.length === 0 && (
             <div className="donor-detail">
               <Bell size={32} />
               <h2>No matching requests</h2>

@@ -7,6 +7,10 @@ function bad(message) {
   return Object.assign(new Error(message), { status: 400 });
 }
 
+function isMissingAvatarColumnError(error) {
+  return Boolean(error && (error.code === '42703' || error.code === 'PGRST204'));
+}
+
 function handleProfileError(res, error, defaultMessage = 'Unable to process profile request.') {
   const status = error.status || ({ P0002: 404, P0003: 409, '22023': 400 }[error.code]) || 500;
   if (status === 500) {
@@ -33,7 +37,7 @@ export async function getProfile(req, res) {
       .eq('id', userId)
       .maybeSingle();
 
-    if (profileError && profileError.code === '42703') {
+    if (isMissingAvatarColumnError(profileError)) {
       const retry = await db
         .from('profiles')
         .select('id, full_name, phone_number, role, hospital_id')
@@ -312,7 +316,7 @@ export async function updateAvatar(req, res) {
       .select('id, avatar_url')
       .maybeSingle();
 
-    if (error && error.code === '42703') {
+    if (isMissingAvatarColumnError(error)) {
       return res.status(200).json({
         success: true,
         avatarUrl: cleanAvatar,
