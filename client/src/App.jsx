@@ -266,7 +266,7 @@ export default function App() {
 
       {/* Protected Donor Routes */}
       <Route
-        path="/donor/dashboard"
+        path="/donor/dashboard/*"
         element={
           <ProtectedRoute allowedRoles={['donor']}>
             <DonorViewWrapper />
@@ -284,7 +284,7 @@ export default function App() {
 
       {/* Protected Hospital & Mini Blood Bank Routes */}
       <Route
-        path="/hospital/dashboard"
+        path="/hospital/dashboard/*"
         element={
           <ProtectedRoute allowedRoles={['hospital_staff', 'mini_bank_staff', 'admin', 'central_admin']}>
             <HospitalDashboard />
@@ -302,7 +302,7 @@ export default function App() {
 
       {/* Protected Central Blood Bank / Admin Routes */}
       <Route
-        path="/admin/dashboard"
+        path="/admin/dashboard/*"
         element={
           <ProtectedRoute allowedRoles={['admin', 'central_admin']}>
             <AdminDashboard />

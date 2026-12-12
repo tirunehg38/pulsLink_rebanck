@@ -12,6 +12,7 @@ const hospitalId = '22222222-2222-4222-8222-222222222222';
 
 let currentRole = 'donor';
 let currentUserId = userId;
+let simulateMissingAvatarColumn = false;
 
 test('Profile & Staff Administration API Suite', async (t) => {
   db.auth.getUser = async (token) => {
@@ -45,6 +46,12 @@ test('Profile & Staff Administration API Suite', async (t) => {
       async maybeSingle() {
         if (table === 'profiles') {
           if (updatePayload) {
+            if (simulateMissingAvatarColumn && 'avatar_url' in updatePayload) {
+              return {
+                data: null,
+                error: { code: 'PGRST204', message: "Could not find the 'avatar_url' column of 'profiles' in the schema cache" }
+              };
+            }
             return {
               data: {
                 id: currentUserId,
@@ -220,6 +227,28 @@ test('Profile & Staff Administration API Suite', async (t) => {
     const resetBody = await resReset.json();
     assert.equal(resetBody.success, true);
     assert.equal(resetBody.avatarUrl, null);
+  });
+
+  await t.test('PUT /api/profiles/me/avatar - Falls back cleanly when avatar_url column is missing (PGRST204)', async () => {
+    const sampleDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/';
+    simulateMissingAvatarColumn = true;
+    try {
+      const res = await fetch(`${base}/api/profiles/me/avatar`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-token'
+        },
+        body: JSON.stringify({ avatarUrl: sampleDataUrl })
+      });
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.success, true);
+      assert.equal(body.persistedInDb, false);
+      assert.equal(body.avatarUrl, sampleDataUrl);
+    } finally {
+      simulateMissingAvatarColumn = false;
+    }
   });
 
   await t.test('GET /api/admin/staff - Forbidden for non-admin role (403)', async () => {
