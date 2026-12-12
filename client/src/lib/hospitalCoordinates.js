@@ -73,3 +73,12 @@ export function coordinates(hospital) {
 
   return null;
 }
+
+export function googleMapsDirectionsUrl(hospital, fallbackName = '') {
+  const coords = coordinates(hospital);
+  if (coords) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${coords[0]},${coords[1]}`;
+  }
+  const query = hospital?.name || hospital?.hospital_name || fallbackName || 'Hospital';
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}

@@ -9,7 +9,7 @@
  */
 
 import { dashboardPath } from './lib/roleRouting.js';
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import { useSocket } from './context/SocketContext.jsx';
@@ -23,10 +23,10 @@ import Login from './pages/Login.jsx';
 import Signup from './pages/Signup.jsx';
 import HospitalRegister from './pages/HospitalRegister.jsx';
 import RegistrationPending from './pages/RegistrationPending.jsx';
-import DonorOnboardingView from './views/DonorOnboardingView.jsx';
-import HospitalDashboard from './views/HospitalDashboard.jsx';
-import DonorDashboard from './views/DonorDashboard.jsx';
-import AdminDashboard from './views/AdminDashboard.jsx';
+const DonorOnboardingView = lazy(() => import('./views/DonorOnboardingView.jsx'));
+const HospitalDashboard = lazy(() => import('./views/HospitalDashboard.jsx'));
+const DonorDashboard = lazy(() => import('./views/DonorDashboard.jsx'));
+const AdminDashboard = lazy(() => import('./views/AdminDashboard.jsx'));
 import CreateAlertModal from './components/hospital/CreateAlertModal.jsx';
 import ClinicalVerifyModal from './components/hospital/ClinicalVerifyModal.jsx';
 import useAlerts from './hooks/useAlerts.js';
@@ -238,6 +238,13 @@ export default function App() {
   return (
     <>
       <RouteExperience />
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#090D16] flex items-center justify-center">
+            <LoadingSpinner size="lg" className="text-[#DC2626]" />
+          </div>
+        }
+      >
       <Routes>
       {/* ─────────────────────────────────────────────────────────────
           1. PUBLIC AUTHENTICATION ROUTES
@@ -333,6 +340,7 @@ export default function App() {
       <Route path="/" element={<RootRedirect />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
     </>
   );
 }

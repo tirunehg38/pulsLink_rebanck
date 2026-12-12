@@ -1,8 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarDays, Plus, X } from 'lucide-react';
+import { CalendarDays, Clock, MapPin, Phone, Plus, X } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useDonorPortal } from './portalContext.js';
+import { useTheme } from '../../context/ThemeContext.jsx';
+
+const TIME_SLOTS = ['08:30', '09:30', '10:30', '11:30', '14:00', '15:30'];
+
+function toLocalInputValue(date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function formatOperatingHours(hours) {
+  if (!hours || typeof hours !== 'object') return null;
+  const parts = [];
+  if (hours.mon_fri) parts.push(`Mon–Fri: ${hours.mon_fri}`);
+  if (hours.sat) parts.push(`Sat: ${hours.sat}`);
+  if (hours.sun) parts.push(`Sun: ${hours.sun}`);
+  return parts.length ? parts.join(' · ') : null;
+}
 
 function centerOptionLabel(center) {
   const typeTag = center.facility_type === 'mini_blood_bank'
@@ -22,6 +38,7 @@ function centerOptionLabel(center) {
 export default function AppointmentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { records, hospitals, nearestCenters, busy, mutate, now, notice } = useDonorPortal();
+  const { darkMode } = useTheme();
   const [filter, setFilter] = useState('upcoming');
   const [editing, setEditing] = useState(null);
   const [hospitalId, setHospitalId] = useState('');
@@ -32,18 +49,47 @@ export default function AppointmentsPage() {
     .filter((c) => c.accepts_voluntary_donors || ['mini_blood_bank', 'central_blood_bank'].includes(c.facility_type) || c.id === hospitalId);
 
   const fallbackChoices = centerChoices.length > 0 ? centerChoices : hospitals.filter((h) => h.verified);
+  const selectedCenter = useMemo(
+    () => fallbackChoices.find((c) => c.id === hospitalId) || null,
+    [fallbackChoices, hospitalId]
+  );
+
+  const daysRemaining = records?.daysRemaining || 0;
+  const earliestEligibleDate = useMemo(() => {
+    const base = new Date(Date.now() + Math.max(0, daysRemaining) * 86400000);
+    if (daysRemaining === 0) {
+      base.setHours(base.getHours() + 1, 0, 0, 0);
+    } else {
+      base.setHours(9, 0, 0, 0);
+    }
+    return base;
+  }, [daysRemaining]);
+  const minScheduledAt = toLocalInputValue(earliestEligibleDate);
+  const selectedHoursLabel = formatOperatingHours(selectedCenter?.operating_hours);
+
+  useEffect(() => {
+    if (!editing && !cancelId) return;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setEditing(null);
+        setCancelId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editing, cancelId]);
 
   useEffect(() => {
     const preselected = searchParams.get('facilityId');
     if (preselected && !editing) {
       setEditing({});
       setHospitalId(preselected);
-      const tomorrow = new Date(Date.now() + 24 * 3600000);
-      tomorrow.setMinutes(0, 0, 0);
-      setScheduledAt(new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+      const tomorrow = new Date(Math.max(Date.now() + 24 * 3600000, earliestEligibleDate.getTime()));
+      tomorrow.setHours(9, 30, 0, 0);
+      setScheduledAt(toLocalInputValue(tomorrow));
       setSearchParams({}, { replace: true });
     }
-  }, [searchParams, editing, setSearchParams]);
+  }, [searchParams, editing, setSearchParams, earliestEligibleDate]);
 
   const items = (records?.appointments || []).filter((item) =>
     filter === 'cancelled'
@@ -57,7 +103,18 @@ export default function AppointmentsPage() {
     setEditing(item);
     setHospitalId(item.hospital_id || fallbackChoices[0]?.id || '');
     const date = item.scheduled_at ? new Date(item.scheduled_at) : null;
-    setScheduledAt(date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
+    if (date) {
+      setScheduledAt(toLocalInputValue(date));
+    } else {
+      const defaultDate = new Date(Math.max(Date.now() + 24 * 3600000, earliestEligibleDate.getTime()));
+      defaultDate.setHours(9, 30, 0, 0);
+      setScheduledAt(toLocalInputValue(defaultDate));
+    }
+  }
+
+  function applyTimeSlot(slot) {
+    const datePart = (scheduledAt || minScheduledAt).slice(0, 10);
+    setScheduledAt(`${datePart}T${slot}`);
   }
 
   async function save(event) {
@@ -143,16 +200,75 @@ export default function AppointmentsPage() {
                   ))}
                 </select>
               </label>
+
+              {selectedCenter && (selectedCenter.address || selectedHoursLabel || selectedCenter.contact_phone) && (
+                <div
+                  className={`rounded-xl border p-3 text-[11.5px] space-y-1 ${
+                    darkMode ? 'bg-slate-900/70 border-slate-700 text-slate-300' : 'bg-blue-50/70 border-blue-200 text-slate-700'
+                  }`}
+                >
+                  {selectedCenter.address && (
+                    <div className="flex items-start gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#1D63FF] shrink-0 mt-0.5" />
+                      <span>{selectedCenter.address}</span>
+                    </div>
+                  )}
+                  {selectedHoursLabel && (
+                    <div className="flex items-start gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#1D63FF] shrink-0 mt-0.5" />
+                      <span>{selectedHoursLabel}</span>
+                    </div>
+                  )}
+                  {selectedCenter.contact_phone && (
+                    <div className="flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-[#1D63FF] shrink-0" />
+                      <span>{selectedCenter.contact_phone}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <label>
                 Visit date &amp; time
                 <input
                   type="datetime-local"
                   required
+                  min={minScheduledAt}
                   value={scheduledAt}
                   onChange={(event) => setScheduledAt(event.target.value)}
                 />
               </label>
-              <p>Choose a date after your 90-day recovery window. One upcoming appointment is allowed at a time.</p>
+
+              <div>
+                <span className="block text-[11px] font-semibold opacity-75 mb-1.5">Quick time slots</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {TIME_SLOTS.map((slot) => {
+                    const active = scheduledAt.endsWith(`T${slot}`);
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => applyTimeSlot(slot)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#1D63FF] text-white border-transparent'
+                            : darkMode
+                              ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                              : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {slot}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <p>
+                {daysRemaining > 0
+                  ? `Your 90-day cooldown ends in ${daysRemaining} day(s). Earliest eligible date: ${earliestEligibleDate.toLocaleDateString()}.`
+                  : 'You are cleared past your 90-day recovery window. One upcoming appointment is allowed at a time.'}
+              </p>
               <button className="donor-primary" disabled={busy}>Save appointment</button>
             </form>
           </section>

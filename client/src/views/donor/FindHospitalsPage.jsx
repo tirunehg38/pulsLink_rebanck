@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { CalendarDays, Hospital, MapPin, Navigation } from 'lucide-react';
 import { useDonorPortal } from './portalContext.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
+import { googleMapsDirectionsUrl } from '../../lib/hospitalCoordinates.js';
 import HospitalMap from './HospitalMap.jsx';
 
 function centerTypeLabel(type) {
@@ -114,7 +115,7 @@ export default function FindHospitalsPage() {
                       target="_blank"
                       rel="noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(center.name)}`}
+                      href={googleMapsDirectionsUrl(center)}
                     >
                       View directions →
                     </a>
