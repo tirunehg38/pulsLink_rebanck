@@ -15,6 +15,7 @@ import {
 import { api } from '../../lib/api.js';
 import { useSocket } from '../../context/SocketContext.jsx';
 import { BLOOD_TYPES, COMPONENT_OPTIONS, formatComponentLabel } from '../inventory/ColdChainLedger.jsx';
+import { estimateEtaMinutes, haversineKm } from '../../lib/routing.js';
 
 function facilityTypeTag(type) {
   if (type === 'central_blood_bank') return 'Central Bank';
@@ -43,6 +44,7 @@ export default function TransferHub({
   const { subscribe } = useSocket();
   const [transfers, setTransfers] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
+  const [supplierSort, setSupplierSort] = useState('hierarchy'); // 'hierarchy' | 'distance'
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -74,9 +76,12 @@ export default function TransferHub({
     setLoading(true);
     try {
       const qs = !isAdminMode && facilityId ? `?facilityId=${facilityId}` : '';
+      const supplierParams = new URLSearchParams();
+      if (!isAdminMode && facilityId) supplierParams.set('facilityId', facilityId);
+      supplierParams.set('sortBy', supplierSort);
       const [trRes, supRes] = await Promise.all([
         api.get(`/api/transfers${qs}`),
-        api.get(`/api/transfers/suppliers${qs}`)
+        api.get(`/api/transfers/suppliers?${supplierParams.toString()}`)
       ]);
       const list = trRes?.transfers || [];
       setTransfers(list);
@@ -90,7 +95,7 @@ export default function TransferHub({
     } finally {
       setLoading(false);
     }
-  }, [facilityId, isAdminMode]);
+  }, [facilityId, isAdminMode, supplierSort]);
 
   useEffect(() => {
     loadData();
@@ -353,6 +358,7 @@ export default function TransferHub({
                         </h3>
                         <small style={{ color: '#526c88', fontSize: '11.5px' }}>
                           {facilityTypeTag(t.supplierFacility?.facility_type)} → {facilityTypeTag(t.requesterFacility?.facility_type)} · {formatComponentLabel(t.blood_component)}
+                          {Number.isFinite(t.distanceKm) ? ` · ~${t.distanceKm} km (~${estimateEtaMinutes(t.distanceKm, 40)} min transit)` : ''}
                         </small>
                       </div>
                       <span className={`portal-urgency ${t.urgency}`}>{t.urgency}</span>
@@ -478,18 +484,55 @@ export default function TransferHub({
                 </label>
               )}
 
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '12px', fontWeight: 700 }}>Supplying Blood Bank / Facility</span>
+                {!isAdminMode && (
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setSupplierSort('hierarchy')}
+                      className={supplierSort === 'hierarchy' ? 'donor-primary' : 'donor-secondary'}
+                      style={{ padding: '4px 10px', fontSize: '11px' }}
+                    >
+                      Branch Priority
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSupplierSort('distance')}
+                      className={supplierSort === 'distance' ? 'donor-primary' : 'donor-secondary'}
+                      style={{ padding: '4px 10px', fontSize: '11px' }}
+                    >
+                      Nearest First
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <label>
-                Supplying Blood Bank / Facility
                 <select
                   required
                   value={reqForm.supplierFacilityId}
                   onChange={(e) => setReqForm({ ...reqForm, supplierFacilityId: e.target.value })}
                 >
                   <option value="">Select supplying facility</option>
-                  {(isAdminMode ? allFacilities.filter((f) => f.verified && f.id !== reqForm.requesterFacilityId) : suppliers).map((s) => (
+                  {(isAdminMode
+                    ? allFacilities
+                        .filter((f) => f.verified && f.id !== reqForm.requesterFacilityId)
+                        .map((f) => {
+                          const reqFac = allFacilities.find((rf) => rf.id === reqForm.requesterFacilityId);
+                          const km =
+                            reqFac?.latitude && reqFac?.longitude && f.latitude && f.longitude
+                              ? haversineKm([Number(reqFac.latitude), Number(reqFac.longitude)], [Number(f.latitude), Number(f.longitude)])
+                              : null;
+                          return { ...f, distanceKm: km !== null ? Number(km.toFixed(1)) : null };
+                        })
+                        .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
+                    : suppliers
+                  ).map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name} ({facilityTypeTag(s.facilityType || s.facility_type)})
                       {s.isParentBranch ? ' ★ Parent Branch' : ''}
+                      {Number.isFinite(s.distanceKm) ? ` · ${s.distanceKm} km (~${estimateEtaMinutes(s.distanceKm, 40)}m)` : ''}
                       {s.totalUnits !== undefined ? ` — ${s.totalUnits} units` : ''}
                     </option>
                   ))}

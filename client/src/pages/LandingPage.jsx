@@ -33,6 +33,7 @@ import HeroBloodHologram from '../components/landing/HeroBloodHologram.jsx';
 import HeroDashboardMockup from '../components/landing/HeroDashboardMockup.jsx';
 import WatchDemoModal from '../components/landing/WatchDemoModal.jsx';
 import AuthCardModal from '../components/landing/AuthCardModal.jsx';
+import PublicNearestFinderModal from '../components/landing/PublicNearestFinderModal.jsx';
 import cityImg from '../assets/city.jpeg';
 
 const HERO_BADGES = [
@@ -105,6 +106,7 @@ export default function LandingPage({ initialAuthModal = null }) {
   const { user, role, needsDonorOnboarding, isUnassignedStaff } = useAuth();
   const [activeNav, setActiveNav] = useState('Home');
   const [demoOpen, setDemoOpen] = useState(false);
+  const [nearestFinderOpen, setNearestFinderOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState(initialAuthModal);
   const [prevInitialAuthModal, setPrevInitialAuthModal] = useState(initialAuthModal);
   if (initialAuthModal !== prevInitialAuthModal) {
@@ -186,7 +188,7 @@ export default function LandingPage({ initialAuthModal = null }) {
     }
   };
 
-  const isBlurred = Boolean(authModalMode || demoOpen || footerModal);
+  const isBlurred = Boolean(authModalMode || demoOpen || nearestFinderOpen || footerModal);
 
   return (
     <div
@@ -444,6 +446,19 @@ export default function LandingPage({ initialAuthModal = null }) {
                     <Play className="w-2.5 h-2.5 fill-white ml-0.5" />
                   </span>
                   <span>Watch Demo</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setNearestFinderOpen(true)}
+                  className={`inline-flex items-center gap-2 px-5 py-3 rounded-full border text-sm font-semibold transition-all hover:-translate-y-0.5 cursor-pointer ${
+                    darkMode
+                      ? 'bg-slate-900/70 border-blue-500/40 text-sky-300 hover:bg-slate-800'
+                      : 'bg-blue-50/90 border-blue-200 text-[#1D63FF] hover:bg-blue-100 shadow-sm'
+                  }`}
+                >
+                  <MapPin className="w-4 h-4" />
+                  <span>Find Nearest Blood Bank</span>
                 </button>
               </div>
 
@@ -861,6 +876,13 @@ export default function LandingPage({ initialAuthModal = null }) {
       </footer>
 
       </div>
+
+      {/* Public Nearest Blood Bank & Hospital Finder Modal */}
+      <PublicNearestFinderModal
+        isOpen={nearestFinderOpen}
+        onClose={() => setNearestFinderOpen(false)}
+        onDonateClick={() => openAuthModal('signup')}
+      />
 
       {/* Interactive Demo Modal */}
       <WatchDemoModal

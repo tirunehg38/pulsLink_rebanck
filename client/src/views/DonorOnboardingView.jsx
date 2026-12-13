@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import PublicNavbar from '../components/common/PublicNavbar.jsx';
+import LocationPicker from '../components/common/LocationPicker.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 
 const BLOOD_TYPES = ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'];
@@ -46,35 +47,9 @@ export default function DonorOnboardingView() {
   const [smsNotificationsEnabled, setSmsNotificationsEnabled] = useState(true);
 
   // Status
-  const [gpsLoading, setGpsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
-
-  // GPS geolocation detector
-  const handleDetectLocation = () => {
-    if (!navigator.geolocation) {
-      setError('Geolocation is not supported by your browser. Please enter coordinates manually.');
-      return;
-    }
-
-    setGpsLoading(true);
-    setError(null);
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatitude(parseFloat(pos.coords.latitude.toFixed(6)));
-        setLongitude(parseFloat(pos.coords.longitude.toFixed(6)));
-        setGpsLoading(false);
-      },
-      (err) => {
-        console.warn('[Onboarding] Geolocation error:', err.message);
-        setError('Could not retrieve GPS coordinates. Bahir Dar defaults will be used.');
-        setGpsLoading(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    );
-  };
 
   // Submit Handler
   const handleSubmit = async (e) => {
@@ -286,53 +261,23 @@ export default function DonorOnboardingView() {
 
           {/* Section 3: Geographic Telemetry Coordinates */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className={`text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                <MapPin className="w-3.5 h-3.5 text-emerald-500" />
-                <span>3. Geographic Telemetry Location</span>
-              </h3>
-              <button
-                type="button"
-                onClick={handleDetectLocation}
-                disabled={gpsLoading}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1D63FF] hover:underline transition-colors cursor-pointer"
-              >
-                <Navigation className={`w-3 h-3 ${gpsLoading ? 'animate-spin' : ''}`} />
-                <span>{gpsLoading ? 'Acquiring GPS...' : 'Auto-Detect GPS'}</span>
-              </button>
-            </div>
+            <h3 className={`text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+              <MapPin className="w-3.5 h-3.5 text-emerald-500" />
+              <span>3. Geographic Telemetry Location</span>
+            </h3>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={`block text-[11px] mb-1 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Latitude
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  required
-                  value={latitude}
-                  onChange={(e) => setLatitude(parseFloat(e.target.value) || 0)}
-                  className={`${fieldCls} font-mono`}
-                />
-              </div>
+            <LocationPicker
+              latitude={latitude}
+              longitude={longitude}
+              height={195}
+              onChange={({ latitude: lat, longitude: lng }) => {
+                setLatitude(lat);
+                setLongitude(lng);
+              }}
+            />
 
-              <div>
-                <label className={`block text-[11px] mb-1 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Longitude
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  required
-                  value={longitude}
-                  onChange={(e) => setLongitude(parseFloat(e.target.value) || 0)}
-                  className={`${fieldCls} font-mono`}
-                />
-              </div>
-            </div>
             <p className={`text-[10.5px] ${darkMode ? 'text-slate-500' : 'text-slate-500'}`}>
-              Used strictly for computing spatial proximity during 15 km trauma emergency dispatches.
+              Used strictly for computing spatial proximity during emergency dispatches and nearest hospital matching.
             </p>
           </div>
 

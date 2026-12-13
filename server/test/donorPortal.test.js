@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 process.env.SUPABASE_URL = 'http://127.0.0.1:54321';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_test';
 const { supabaseAdmin: db } = await import('../src/config/supabaseClient.js');
-const { getPortalRecords, saveAppointment, cancelAppointment, saveScreening, validateScreening, savePreferences, declineAlert } = await import('../src/controllers/donorPortalController.js');
+const { getPortalRecords, saveAppointment, cancelAppointment, saveScreening, validateScreening, savePreferences, declineAlert, getNearestDonationCenters, alertNearestHospital } = await import('../src/controllers/donorPortalController.js');
 const profileId = '11111111-1111-4111-8111-111111111111';
 const donorId = '22222222-2222-4222-8222-222222222222';
 const hospitalId = '33333333-3333-4333-8333-333333333333';
@@ -102,5 +102,89 @@ test('Donor portal ownership and validation', async t => {
     mockTables({ donors: { id: donorId }, dispatch_sms_outbox: { id: 'invitation' } }, calls);
     const res = response(); await declineAlert({ user: { id: profileId }, params: { id: alertId } }, res);
     const insert = calls.find(call => call.upsert); assert.equal(insert.options.ignoreDuplicates, true); assert.equal(insert.upsert.eta_minutes, 0);
+  });
+  await t.test('nearest-centers enriches active compatible emergency alerts and sorts nearest-first', async () => {
+    const farHospitalId = '66666666-6666-4666-8666-666666666666';
+    const calls = [];
+    mockTables({
+      donors: { id: donorId, blood_type: 'O-', location: { type: 'Point', coordinates: [37.3916, 11.5936] } },
+      hospitals: [
+        {
+          id: farHospitalId,
+          name: 'Far Hospital',
+          verified: true,
+          status: 'active',
+          facility_type: 'hospital',
+          accepts_voluntary_donors: true,
+          daily_donor_capacity: 20,
+          location: { type: 'Point', coordinates: [37.4500, 11.6500] }
+        },
+        {
+          id: hospitalId,
+          name: 'Near Hospital',
+          verified: true,
+          status: 'active',
+          facility_type: 'mini_blood_bank',
+          accepts_voluntary_donors: true,
+          daily_donor_capacity: 25,
+          location: { type: 'Point', coordinates: [37.3920, 11.5940] }
+        }
+      ],
+      donor_appointments: [],
+      emergency_alerts: [
+        { id: alertId, hospital_id: hospitalId, blood_type: 'A+', units_needed: 2, urgency: 'critical', status: 'matching', created_at: new Date().toISOString() }
+      ]
+    }, calls);
+
+    const res = response();
+    await getNearestDonationCenters({ user: { id: profileId }, query: { includeHospitals: 'true' } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.originSource, 'saved');
+    assert.equal(res.body.centers.length, 2);
+    assert.equal(res.body.centers[0].id, hospitalId);
+    assert.equal(res.body.centers[0].activeCompatibleAlertsCount, 1);
+    assert.equal(res.body.centers[0].topCompatibleAlert.urgency, 'critical');
+    assert.equal(res.body.recommendedNearest.id, hospitalId);
+  });
+  await t.test('alertNearestHospital picks nearest eligible hospital, books slot, and rejects missing location', async () => {
+    const calls = [];
+    mockTables({
+      donors: { id: donorId, blood_type: 'O+', location: null },
+      hospitals: [
+        {
+          id: hospitalId,
+          name: 'Near Mini Bank',
+          verified: true,
+          status: 'active',
+          facility_type: 'mini_blood_bank',
+          accepts_voluntary_donors: true,
+          daily_donor_capacity: 25,
+          location: { type: 'Point', coordinates: [37.3920, 11.5940] }
+        }
+      ],
+      donor_appointments: []
+    }, calls);
+
+    const missingLoc = response();
+    await alertNearestHospital({ user: { id: profileId }, body: {} }, missingLoc);
+    assert.equal(missingLoc.statusCode, 400);
+    assert.match(missingLoc.body.error, /gps location/i);
+
+    let rpcParams;
+    db.rpc = async (name, params) => {
+      if (name === 'book_donor_appointment') {
+        rpcParams = params;
+        return { data: { id: appointmentId, hospital_id: params.p_hospital_id, scheduled_at: params.p_scheduled_at, status: 'booked' }, error: null };
+      }
+      return { data: null, error: null };
+    };
+
+    const ok = response();
+    await alertNearestHospital({ user: { id: profileId }, body: { latitude: 11.5936, longitude: 37.3916, etaMinutes: 15 } }, ok);
+    assert.equal(ok.statusCode, 201);
+    assert.equal(rpcParams.p_hospital_id, hospitalId);
+    assert.equal(ok.body.hospital.id, hospitalId);
+    assert.equal(ok.body.etaMinutes, 15);
+    assert.ok(ok.body.distanceMeters >= 0);
   });
 });

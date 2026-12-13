@@ -20,9 +20,9 @@ test('Inter-Facility Blood Transfers (Hospital <-> Mini Bank <-> Central Bank) S
   let unitsStore = [];
 
   const hospitals = [
-    { id: centralBankId, name: 'Amhara Regional Central Blood Bank', facility_type: 'central_blood_bank', parent_facility_id: null, verified: true, status: 'active' },
-    { id: miniBankId, name: 'Bahir Dar North Mini Blood Bank', facility_type: 'mini_blood_bank', parent_facility_id: centralBankId, verified: true, status: 'active' },
-    { id: hospitalId, name: 'Felege Hiwot Hospital', facility_type: 'hospital', parent_facility_id: miniBankId, verified: true, status: 'active' }
+    { id: centralBankId, name: 'Amhara Regional Central Blood Bank', facility_type: 'central_blood_bank', parent_facility_id: null, verified: true, status: 'active', location: { type: 'Point', coordinates: [37.3908, 11.5936] } },
+    { id: miniBankId, name: 'Bahir Dar North Mini Blood Bank', facility_type: 'mini_blood_bank', parent_facility_id: centralBankId, verified: true, status: 'active', location: { type: 'Point', coordinates: [37.4400, 11.6300] } },
+    { id: hospitalId, name: 'Felege Hiwot Hospital', facility_type: 'hospital', parent_facility_id: miniBankId, verified: true, status: 'active', location: { type: 'Point', coordinates: [37.3916, 11.5936] } }
   ];
 
   function resetStores() {
@@ -252,5 +252,18 @@ test('Inter-Facility Blood Transfers (Hospital <-> Mini Bank <-> Central Bank) S
     assert.equal(delivBody.transfer.status, 'delivered');
     assert.equal(delivBody.receiverUnitsAvailable, 4);
     assert.equal(unitsStore.find((u) => u.transfer_request_id === transfer.id).hospital_id, hospitalId);
+  });
+
+  await t.test('GET /api/transfers/suppliers?sortBy=distance ranks closest supplier first with distanceMeters', async () => {
+    resetStores();
+    currentUser = { id: hospStaffId, role: 'hospital_staff', hospitalId };
+    const res = await fetch(`${baseUrl}/api/transfers/suppliers?sortBy=distance`, {
+      headers: { Authorization: 'Bearer valid-token' }
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.suppliers[0].id, centralBankId);
+    assert.ok(body.suppliers[0].distanceMeters < body.suppliers[1].distanceMeters);
+    assert.ok(Number.isFinite(body.suppliers[0].distanceKm));
   });
 });

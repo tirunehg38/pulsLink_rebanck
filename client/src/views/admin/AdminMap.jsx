@@ -8,8 +8,10 @@ import {
   Phone,
   Mail,
   ExternalLink,
-  GitBranch
+  GitBranch,
+  Navigation
 } from 'lucide-react';
+import { estimateEtaMinutes, haversineKm } from '../../lib/routing.js';
 
 const BAHIR_DAR_CENTER = [11.5936, 37.3908];
 
@@ -125,6 +127,24 @@ export default function AdminMap({
     () => validFacilities.find((f) => f.id === selectedFacilityId) || null,
     [validFacilities, selectedFacilityId]
   );
+
+  const nearestBackups = useMemo(() => {
+    if (!selectedFacility) return [];
+    const origin = [Number(selectedFacility.latitude), Number(selectedFacility.longitude)];
+    return validFacilities
+      .filter((f) => f.id !== selectedFacility.id && f.verified && f.status !== 'suspended')
+      .map((f) => {
+        const km = haversineKm(origin, [Number(f.latitude), Number(f.longitude)]);
+        return {
+          ...f,
+          distanceKm: km !== null ? Number(km.toFixed(1)) : null,
+          etaMin: km !== null ? estimateEtaMinutes(km, 40) : null
+        };
+      })
+      .filter((f) => f.distanceKm !== null)
+      .sort((a, b) => a.distanceKm - b.distanceKm)
+      .slice(0, 3);
+  }, [selectedFacility, validFacilities]);
 
   const getFacilityStatusInfo = (facility) => {
     const type = facility.facilityType || 'hospital';
@@ -329,6 +349,39 @@ export default function AdminMap({
           })}
         </MapContainer>
       </div>
+
+      {selectedFacility && nearestBackups.length > 0 && (
+        <div
+          style={{
+            padding: '12px 18px',
+            borderTop: '1px solid rgba(148, 163, 184, 0.2)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
+            fontSize: '12px'
+          }}
+        >
+          <span style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <Navigation size={14} color="#1D63FF" />
+            Nearest Backup Facilities to {selectedFacility.name}:
+          </span>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {nearestBackups.map((backup) => (
+              <button
+                key={backup.id}
+                type="button"
+                onClick={() => onSelectFacility?.(backup)}
+                className="badge badge-blue"
+                style={{ cursor: 'pointer', border: 'none', padding: '5px 10px' }}
+              >
+                {backup.name} · {backup.distanceKm} km (~{backup.etaMin}m)
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

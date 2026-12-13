@@ -1,4 +1,3 @@
-import { dashboardPath, loginDestination } from '../lib/roleRouting.js';
 /**
  * PulseLink Unified Public Authentication View
  * 
@@ -64,9 +63,6 @@ export default function AuthView({ initialMode = 'login' }) {
   const [successMessage, setSuccessMessage] = useState(null);
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  // Derive default target path by role
-  const getDefaultPath = (userRole) => dashboardPath(userRole);
-
   // ─────────────────────────────────────────────────────────────
   // HANDLERS
   // ─────────────────────────────────────────────────────────────
@@ -82,9 +78,8 @@ export default function AuthView({ initialMode = 'login' }) {
 
     setLoading(true);
     try {
-      const { profile: authedProfile } = await signIn(email.trim(), password);
-      
-      navigate(loginDestination(authedProfile, location.state?.from?.pathname), { replace: true });
+      await signIn(email.trim(), password);
+      navigate('/', { replace: true });
     } catch (err) {
       console.warn('[AuthView] Sign in error:', err.message);
       setError(err.message || 'Invalid email or password.');
@@ -125,11 +120,11 @@ export default function AuthView({ initialMode = 'login' }) {
         phone: normalizedPhone || null
       });
 
-      const { profile: authedProfile } = await signIn({
+      await signIn({
         email: email.trim(),
         password
       });
-      navigate(loginDestination(authedProfile), { replace: true });
+      navigate('/', { replace: true });
     } catch (err) {
       setError(err.message || 'Registration failed. Please check your credentials.');
     } finally {
@@ -220,10 +215,9 @@ export default function AuthView({ initialMode = 'login' }) {
       if (updateError) throw updateError;
 
       setSuccessMessage('Your password has been successfully updated.');
-      const userProfile = await refreshProfile();
+      await refreshProfile();
       setTimeout(() => {
-        const targetRole = userProfile?.role || 'donor';
-        navigate(getDefaultPath(targetRole), { replace: true });
+        navigate('/', { replace: true });
       }, 1500);
     } catch (err) {
       setError(err.message || 'Failed to update password. Your recovery link may have expired.');
@@ -291,15 +285,9 @@ export default function AuthView({ initialMode = 'login' }) {
 
       // Normal signup confirmation or existing session login
       try {
-        const userProfile = await refreshProfile();
+        await refreshProfile();
         if (!active) return;
-
-        const targetRole = userProfile?.role || 'donor';
-        if (targetRole === 'donor' && (!userProfile?.donor || !userProfile?.donor?.blood_type)) {
-          navigate('/onboarding/donor', { replace: true });
-        } else {
-          navigate(getDefaultPath(targetRole), { replace: true });
-        }
+        navigate('/', { replace: true });
       } catch {
         if (active) {
           setError('Session confirmed, but profile synchronization encountered an error.');

@@ -8,7 +8,6 @@
  * - Protected Admin: /admin
  */
 
-import { dashboardPath } from './lib/roleRouting.js';
 import React, { Suspense, lazy, useState } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
@@ -37,7 +36,7 @@ import { CheckCircle2 } from 'lucide-react';
  * Route Guard for public-only screens (redirects logged-in users to permitted dashboard)
  */
 function PublicOnlyRoute({ children }) {
-  const { user, role, loading, needsDonorOnboarding, isUnassignedStaff } = useAuth();
+  const { user, role, loading } = useAuth();
 
   if (loading) {
     return (
@@ -48,7 +47,7 @@ function PublicOnlyRoute({ children }) {
   }
 
   if (user && role) {
-    return <Navigate to={dashboardPath(role, { needsDonorOnboarding, isUnassignedStaff })} replace />;
+    return <Navigate to="/" replace />;
   }
 
   return children;
@@ -196,7 +195,7 @@ function DonorViewWrapper() {
  * Root redirector matching authenticated state
  */
 function RootRedirect() {
-  const { user, role, loading, needsDonorOnboarding, isUnassignedStaff } = useAuth();
+  const { loading } = useAuth();
 
   if (loading) {
     return (
@@ -206,32 +205,7 @@ function RootRedirect() {
     );
   }
 
-  if (!user) {
-    return <LandingPage />;
-  }
-
-  if (isUnassignedStaff) {
-    return <Navigate to="/access-denied" replace />;
-  }
-
-  if (role === 'pending_staff') {
-    return <Navigate to="/registration-pending" replace />;
-  }
-
-  if (role === 'donor') {
-    if (needsDonorOnboarding) return <Navigate to="/onboarding/donor" replace />;
-    return <Navigate to="/donor/dashboard" replace />;
-  }
-
-  if (role === 'hospital_staff' || role === 'mini_bank_staff') {
-    return <Navigate to="/hospital/dashboard" replace />;
-  }
-
-  if (role === 'admin' || role === 'central_admin') {
-    return <Navigate to="/admin/dashboard" replace />;
-  }
-
-  return <Navigate to="/login" replace />;
+  return <LandingPage />;
 }
 
 export default function App() {

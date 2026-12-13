@@ -1,6 +1,7 @@
 import { supabaseAdmin as db } from '../config/supabaseAdmin.js';
 import { emitStockUpdated, emitTransferEvent } from '../services/socketService.js';
 import { isAdminRole, isFacilityStaffRole } from '../utils/roles.js';
+import { parseLocationCoordinates, calculateHaversineDistanceMeters } from '../services/aiHospitalMatcher.js';
 import {
   STANDARD_BLOOD_TYPES,
   BLOOD_COMPONENTS,
@@ -175,7 +176,7 @@ export async function listTransfers(req, res) {
     ];
     let facilityMap = new Map();
     if (facilityIds.length > 0) {
-      let hospQ = db.from('hospitals').select('id, name, facility_type, contact_phone');
+      let hospQ = db.from('hospitals').select('id, name, facility_type, contact_phone, location');
       if (typeof hospQ.in === 'function') hospQ = hospQ.in('id', facilityIds);
       const { data: hosps } = await hospQ;
       if (Array.isArray(hosps)) {
@@ -187,6 +188,11 @@ export async function listTransfers(req, res) {
     const enriched = rows.map((t) => {
       const requester = facilityMap.get(t.requester_facility_id) || { id: t.requester_facility_id, name: 'Facility', facility_type: 'hospital' };
       const supplier = facilityMap.get(t.supplier_facility_id) || { id: t.supplier_facility_id, name: 'Blood Bank', facility_type: 'central_blood_bank' };
+      const reqCoords = parseLocationCoordinates(requester.location);
+      const supCoords = parseLocationCoordinates(supplier.location);
+      const distanceMeters = reqCoords && supCoords
+        ? calculateHaversineDistanceMeters(supCoords.latitude, supCoords.longitude, reqCoords.latitude, reqCoords.longitude)
+        : null;
       let direction = 'network';
       if (viewerFacilityId) {
         if (t.requester_facility_id === viewerFacilityId) direction = 'incoming';
@@ -196,6 +202,8 @@ export async function listTransfers(req, res) {
         ...t,
         requesterFacility: requester,
         supplierFacility: supplier,
+        distanceMeters,
+        distanceKm: distanceMeters !== null ? Number((distanceMeters / 1000).toFixed(1)) : null,
         direction
       };
     });
@@ -217,20 +225,22 @@ export async function listTransfers(req, res) {
 export async function listTransferSuppliers(req, res) {
   try {
     const requesterId = req.query.facilityId || req.user?.hospitalId || null;
+    const sortBy = req.query.sortBy === 'distance' ? 'distance' : 'hierarchy';
 
     let callerFacility = null;
     if (requesterId) {
       const { data } = await db
         .from('hospitals')
-        .select('id, name, facility_type, parent_facility_id')
+        .select('id, name, facility_type, parent_facility_id, location')
         .eq('id', requesterId)
         .maybeSingle();
       callerFacility = data;
     }
+    const callerCoords = parseLocationCoordinates(callerFacility?.location);
 
     const { data: hospitals, error } = await db
       .from('hospitals')
-      .select('id, name, facility_type, parent_facility_id, verified, status, contact_phone')
+      .select('id, name, facility_type, parent_facility_id, verified, status, contact_phone, location')
       .eq('verified', true);
 
     if (error) throw error;
@@ -257,18 +267,40 @@ export async function listTransferSuppliers(req, res) {
       return 3;
     };
 
-    const suppliers = active
-      .sort((a, b) => priorityRank(a) - priorityRank(b) || a.name.localeCompare(b.name))
-      .map((h) => {
-        const inventory = stockBySupplier[h.id] || {};
-        const totalUnits = Object.values(inventory).reduce((s, v) => s + Number(v || 0), 0);
-        return {
-          ...h,
-          isParentBranch: Boolean(callerFacility?.parent_facility_id && h.id === callerFacility.parent_facility_id),
-          inventory,
-          totalUnits
-        };
-      });
+    const enrichedSuppliers = active.map((h) => {
+      const inventory = stockBySupplier[h.id] || {};
+      const totalUnits = Object.values(inventory).reduce((s, v) => s + Number(v || 0), 0);
+      const coords = parseLocationCoordinates(h.location);
+      const distanceMeters = callerCoords && coords
+        ? calculateHaversineDistanceMeters(callerCoords.latitude, callerCoords.longitude, coords.latitude, coords.longitude)
+        : null;
+      return {
+        ...h,
+        latitude: coords?.latitude ?? null,
+        longitude: coords?.longitude ?? null,
+        distanceMeters,
+        distanceKm: distanceMeters !== null ? Number((distanceMeters / 1000).toFixed(1)) : null,
+        isParentBranch: Boolean(callerFacility?.parent_facility_id && h.id === callerFacility.parent_facility_id),
+        inventory,
+        totalUnits
+      };
+    });
+
+    const suppliers = enrichedSuppliers.sort((a, b) => {
+      if (sortBy === 'distance') {
+        if (a.distanceMeters !== null && b.distanceMeters !== null && a.distanceMeters !== b.distanceMeters) {
+          return a.distanceMeters - b.distanceMeters;
+        }
+        if (a.distanceMeters !== null && b.distanceMeters === null) return -1;
+        if (b.distanceMeters !== null && a.distanceMeters === null) return 1;
+      }
+      const rankDiff = priorityRank(a) - priorityRank(b);
+      if (rankDiff !== 0) return rankDiff;
+      if (a.distanceMeters !== null && b.distanceMeters !== null && a.distanceMeters !== b.distanceMeters) {
+        return a.distanceMeters - b.distanceMeters;
+      }
+      return a.name.localeCompare(b.name);
+    });
 
     return res.status(200).json({ suppliers });
   } catch (error) {

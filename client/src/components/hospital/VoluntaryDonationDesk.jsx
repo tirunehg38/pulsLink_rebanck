@@ -63,8 +63,12 @@ export default function VoluntaryDonationDesk({ hospitalId, hospitalName, onChan
 
   useEffect(() => {
     if (!subscribe) return;
-    const unsub = subscribe('donation:confirmed', () => loadDesk());
-    return () => unsub && unsub();
+    const unsubConfirmed = subscribe('donation:confirmed', () => loadDesk());
+    const unsubPledged = subscribe('donor:pledged', () => loadDesk());
+    return () => {
+      unsubConfirmed && unsubConfirmed();
+      unsubPledged && unsubPledged();
+    };
   }, [subscribe, loadDesk]);
 
   const filtered = useMemo(() => {

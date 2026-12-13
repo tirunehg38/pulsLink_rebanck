@@ -5,10 +5,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { api } from '../lib/api.js';
 
-// Default to central Addis Ababa coordinates (Tikur Anbessa reference)
+// Default to central Bahir Dar coordinates (Felege Hiwot reference)
 const DEFAULT_COORDS = {
-  latitude: 9.0192,
-  longitude: 38.7515,
+  latitude: 11.5936,
+  longitude: 37.3916,
   accuracy: 100
 };
 
