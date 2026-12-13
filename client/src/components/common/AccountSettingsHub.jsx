@@ -34,6 +34,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { useSocket } from '../../context/SocketContext.jsx';
 import { AvatarCircle } from './ProfileAvatarMenu.jsx';
+import LocationPicker from './LocationPicker.jsx';
 import { getInitials, resizeImageToDataUrl, roleDisplayLabel } from '../../lib/avatarUtils.js';
 
 function ToggleSwitch({ checked, disabled, onChange, label }) {
@@ -108,6 +109,7 @@ export default function AccountSettingsHub({
   const [hoursSun, setHoursSun] = useState('closed');
   const [facilityLat, setFacilityLat] = useState('');
   const [facilityLng, setFacilityLng] = useState('');
+  const [showDonorMapPicker, setShowDonorMapPicker] = useState(false);
 
   // 3. Appearance & local UI prefs
   const uiPrefKey = user?.id ? `pulselink_ui_prefs_${user.id}` : 'pulselink_ui_prefs_guest';
@@ -836,10 +838,32 @@ export default function AccountSettingsHub({
                         <Crosshair className="w-3.5 h-3.5" />
                         <span>Update Current GPS Location</span>
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowDonorMapPicker((prev) => !prev)}
+                        className="donor-secondary"
+                      >
+                        <MapPin className="w-3.5 h-3.5" />
+                        <span>{showDonorMapPicker ? 'Hide Map Pin Picker' : 'Pin Location on Map'}</span>
+                      </button>
                       <Link to="/donor/health" className="donor-secondary no-underline">
                         Health Screening ({donorRecords?.screening?.status || 'Pending'}) →
                       </Link>
                     </div>
+
+                    {showDonorMapPicker && (
+                      <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+                        <LocationPicker
+                          latitude={donorContext?.position?.[0] ?? 11.5936}
+                          longitude={donorContext?.position?.[1] ?? 37.3908}
+                          height={200}
+                          showManualInputs={false}
+                          onChange={({ latitude, longitude }) => {
+                            void donorContext?.updateLocationCoordinates?.(Number(latitude), Number(longitude));
+                          }}
+                        />
+                      </div>
+                    )}
                   </section>
                 </>
               ) : (
@@ -940,40 +964,22 @@ export default function AccountSettingsHub({
                             />
                           </div>
 
-                          <div>
-                            <label className={labelCls}>Latitude</label>
-                            <input
-                              type="number"
-                              step="any"
-                              value={facilityLat}
-                              onChange={(e) => setFacilityLat(e.target.value)}
-                              className={`${inputCls} font-mono`}
-                            />
-                          </div>
-
-                          <div>
-                            <label className={labelCls}>Longitude</label>
-                            <input
-                              type="number"
-                              step="any"
-                              value={facilityLng}
-                              onChange={(e) => setFacilityLng(e.target.value)}
-                              className={`${inputCls} font-mono`}
-                            />
-                          </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                          <button
-                            type="button"
-                            disabled={busyKey === 'gps'}
-                            onClick={handleCaptureFacilityGps}
-                            className="donor-secondary"
-                          >
-                            <Crosshair className="w-3.5 h-3.5" />
-                            <span>{busyKey === 'gps' ? 'Capturing GPS…' : 'Capture Device GPS'}</span>
-                          </button>
+                        <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+                          <label className={`${labelCls} mb-2`}>Facility Map Coordinates &amp; GPS</label>
+                          <LocationPicker
+                            latitude={facilityLat}
+                            longitude={facilityLng}
+                            height={200}
+                            onChange={({ latitude, longitude }) => {
+                              setFacilityLat(String(latitude));
+                              setFacilityLng(String(longitude));
+                            }}
+                          />
+                        </div>
 
+                        <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
                           <button
                             type="submit"
                             disabled={busyKey === 'facility'}

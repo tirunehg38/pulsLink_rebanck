@@ -475,3 +475,27 @@ export function emitTransferEvent(eventName, transfer = {}) {
     ioInstance.emit(eventName, payload);
   }
 }
+
+/**
+ * Emit live voluntary donor pledge / nearest-hospital arrival alert to the target hospital & admin
+ */
+export function emitDonorNearestPledge(hospitalId, data = {}) {
+  if (!ioInstance || !hospitalId) return;
+  const payload = {
+    hospitalId,
+    appointmentId: data.appointmentId || null,
+    donorId: data.donorId || null,
+    donorBloodType: data.donorBloodType || null,
+    distanceMeters: data.distanceMeters ?? null,
+    etaMinutes: data.etaMinutes ?? null,
+    scheduledAt: data.scheduledAt || null,
+    timestamp: new Date().toISOString()
+  };
+
+  ioInstance.to(`hospital:${hospitalId}`).emit('donor:pledged', payload);
+  ioInstance.to('admin').emit('donor:pledged', payload);
+
+  if (typeof ioInstance.emit === 'function') {
+    ioInstance.emit('donor:pledged', payload);
+  }
+}

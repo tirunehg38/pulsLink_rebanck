@@ -206,4 +206,20 @@ test('Hospital Directory & Management API Suite', async (t) => {
 
     assert.equal(res.status, 200);
   });
+
+  await t.test('GET /api/hospitals - Haversine fallback calculates distance_meters and sorts nearest-first when RPC returns empty', async () => {
+    const prevRpc = db.rpc;
+    db.rpc = async () => ({ data: [], error: { message: 'RPC unavailable' } });
+    try {
+      const res = await fetch(`${base}/api/hospitals?lat=9.0550&lng=38.7300&radius=20000`);
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.length, 2);
+      assert.equal(data[0].id, hospitalId2);
+      assert.equal(data[0].distance_meters, 0);
+      assert.ok(data[1].distance_meters > 0);
+    } finally {
+      db.rpc = prevRpc;
+    }
+  });
 });

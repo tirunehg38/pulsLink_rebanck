@@ -1,6 +1,8 @@
 import { supabaseAdmin as db } from '../config/supabaseClient.js';
-import { queryResult as result, validateId, badRequest } from '../routes/routeHelpers.js';
+import { queryResult as result, validateId, badRequest, locationPoint } from '../routes/routeHelpers.js';
 import { parseLocationCoordinates, calculateHaversineDistanceMeters } from '../services/aiHospitalMatcher.js';
+import { compatibleBloodTypes } from '../services/bloodCompatibility.js';
+import { emitDonorNearestPledge } from '../services/socketService.js';
 
 export function portalFailure(res, error) {
   const status = error.status || ({ P0002: 404, P0003: 409, '22023': 400, '23505': 409 }[error.code]) || 500;
@@ -148,10 +150,134 @@ export async function declineAlert(req, res) {
   } catch (error) { return portalFailure(res, error); }
 }
 
+const URGENCY_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
+
+async function buildSortedCenters({ donor, origin, includeHospitals = false, specificHospitalId = null }) {
+  let hospitalsRows = [];
+  const { data, error } = await db
+    .from('hospitals')
+    .select('id, name, verified, status, facility_type, parent_facility_id, accepts_voluntary_donors, daily_donor_capacity, operating_hours, address, contact_phone, location')
+    .eq('verified', true);
+
+  if (error && error.code === '42703') {
+    const retry = await db.from('hospitals').select('id, name, verified, location').eq('verified', true);
+    hospitalsRows = (retry.data || []).map(h => ({
+      ...h,
+      status: 'active',
+      facility_type: 'hospital',
+      accepts_voluntary_donors: true,
+      daily_donor_capacity: 25
+    }));
+  } else if (error) {
+    throw error;
+  } else {
+    hospitalsRows = data || [];
+  }
+
+  const active = hospitalsRows.filter(h => (h.status || 'active') === 'active');
+  const filtered = specificHospitalId
+    ? active.filter(h => h.id === specificHospitalId)
+    : includeHospitals
+      ? active
+      : active.filter(h => h.accepts_voluntary_donors || ['mini_blood_bank', 'central_blood_bank'].includes(h.facility_type));
+
+  const todayPrefix = new Date().toISOString().slice(0, 10);
+  const bookedTodayByHospital = {};
+  try {
+    const { data: todayAppts } = await db
+      .from('donor_appointments')
+      .select('hospital_id, scheduled_at, status')
+      .in('status', ['booked', 'checked_in']);
+    if (Array.isArray(todayAppts)) {
+      todayAppts.forEach(a => {
+        if (String(a.scheduled_at || '').startsWith(todayPrefix)) {
+          bookedTodayByHospital[a.hospital_id] = (bookedTodayByHospital[a.hospital_id] || 0) + 1;
+        }
+      });
+    }
+  } catch {
+    // Non-blocking
+  }
+
+  const compatibleAlertsByHospital = {};
+  try {
+    const { data: openAlerts } = await db
+      .from('emergency_alerts')
+      .select('id, hospital_id, blood_type, units_needed, urgency, created_at, status')
+      .in('status', ['pending', 'matching']);
+    if (Array.isArray(openAlerts)) {
+      const donorBlood = donor?.blood_type ? String(donor.blood_type).trim().toUpperCase() : null;
+      openAlerts.forEach(alert => {
+        if (!alert?.hospital_id || !['pending', 'matching'].includes(alert.status)) return;
+        const acceptedDonors = compatibleBloodTypes(alert.blood_type);
+        if (donorBlood && acceptedDonors && !acceptedDonors.includes(donorBlood)) return;
+        if (!compatibleAlertsByHospital[alert.hospital_id]) {
+          compatibleAlertsByHospital[alert.hospital_id] = [];
+        }
+        compatibleAlertsByHospital[alert.hospital_id].push({
+          id: alert.id,
+          blood_type: alert.blood_type,
+          units_needed: alert.units_needed,
+          urgency: alert.urgency || 'medium',
+          created_at: alert.created_at
+        });
+      });
+    }
+  } catch {
+    // Non-blocking
+  }
+
+  const centers = filtered.map(h => {
+    const coords = parseLocationCoordinates(h.location);
+    const distanceMeters = origin && coords
+      ? calculateHaversineDistanceMeters(origin.latitude, origin.longitude, coords.latitude, coords.longitude)
+      : null;
+    const cap = Number(h.daily_donor_capacity || 0);
+    const bookedToday = bookedTodayByHospital[h.id] || 0;
+    const remainingSlotsToday = cap > 0 ? Math.max(0, cap - bookedToday) : null;
+    const alertsForCenter = (compatibleAlertsByHospital[h.id] || []).sort(
+      (a, b) => (URGENCY_RANK[a.urgency] ?? 9) - (URGENCY_RANK[b.urgency] ?? 9)
+    );
+
+    return {
+      id: h.id,
+      name: h.name,
+      verified: Boolean(h.verified),
+      facility_type: h.facility_type || 'hospital',
+      accepts_voluntary_donors: Boolean(h.accepts_voluntary_donors),
+      daily_donor_capacity: cap,
+      bookedToday,
+      remainingSlotsToday,
+      operating_hours: h.operating_hours || null,
+      address: h.address || null,
+      contact_phone: h.contact_phone || null,
+      latitude: coords?.latitude ?? null,
+      longitude: coords?.longitude ?? null,
+      distance_meters: distanceMeters,
+      distanceKm: distanceMeters !== null ? Number((distanceMeters / 1000).toFixed(1)) : null,
+      activeCompatibleAlertsCount: alertsForCenter.length,
+      topCompatibleAlert: alertsForCenter[0] || null
+    };
+  });
+
+  centers.sort((a, b) => {
+    if (a.distance_meters !== null && b.distance_meters !== null) {
+      return a.distance_meters - b.distance_meters;
+    }
+    if (a.distance_meters !== null) return -1;
+    if (b.distance_meters !== null) return 1;
+    const rank = t => (t === 'mini_blood_bank' ? 0 : t === 'central_blood_bank' ? 1 : 2);
+    return rank(a.facility_type) - rank(b.facility_type) || a.name.localeCompare(b.name);
+  });
+
+  return centers;
+}
+
 /**
  * GET /api/donors/me/nearest-centers
  * Finds verified active Mini Blood Banks & Central Blood Bank (or all voluntary hubs)
- * sorted nearest-first from the donor's GPS coordinates, with today's remaining slot capacity.
+ * sorted nearest-first from the donor's GPS coordinates, with today's remaining slot capacity
+ * and compatible open emergency needs.
  */
 export async function getNearestDonationCenters(req, res) {
   try {
@@ -161,96 +287,158 @@ export async function getNearestDonationCenters(req, res) {
     const qLng = req.query?.lng !== undefined ? parseFloat(req.query.lng) : null;
 
     let origin = null;
+    let originSource = 'none';
     if (Number.isFinite(qLat) && Number.isFinite(qLng)) {
+      if (qLat < -90 || qLat > 90 || qLng < -180 || qLng > 180) {
+        throw badRequest('Invalid latitude or longitude.');
+      }
       origin = { latitude: qLat, longitude: qLng };
+      originSource = 'query';
+    } else {
+      origin = parseLocationCoordinates(donor.location);
+      if (origin) originSource = 'saved';
+    }
+
+    const centers = await buildSortedCenters({ donor, origin, includeHospitals });
+    const recommendedNearest = centers.find(c => c.remainingSlotsToday === null || c.remainingSlotsToday > 0) || centers[0] || null;
+
+    return res.status(200).json({
+      origin,
+      originSource,
+      donorBloodType: donor.blood_type || null,
+      recommendedNearest,
+      centers
+    });
+  } catch (error) {
+    return portalFailure(res, error);
+  }
+}
+
+/**
+ * POST /api/donors/me/nearest-alert
+ * Immediately books/alerts the nearest eligible hospital or mini blood bank
+ * using the donor's live GPS (or saved location) and calculated ETA.
+ */
+export async function alertNearestHospital(req, res) {
+  try {
+    const donor = await donorFor(req);
+    const body = req.body || {};
+    const {
+      hospitalId,
+      latitude,
+      longitude,
+      scheduledAt,
+      etaMinutes,
+      routeDistanceMeters,
+      includeHospitals = true,
+      notes
+    } = body;
+
+    if (hospitalId !== undefined && hospitalId !== null && hospitalId !== '') {
+      validateId(hospitalId);
+    }
+
+    let origin = null;
+    const hasCoords = latitude !== undefined && latitude !== null && longitude !== undefined && longitude !== null;
+    if (hasCoords) {
+      const lat = Number(latitude);
+      const lng = Number(longitude);
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+        throw badRequest('Valid latitude (-90 to 90) and longitude (-180 to 180) are required.');
+      }
+      origin = { latitude: lat, longitude: lng };
+      // Persist latest GPS coordinates & sharing preference non-blockingly
+      try {
+        await result(db.from('donors').update({ location: locationPoint(lat, lng) }).eq('id', donor.id));
+        await result(db.from('donor_preferences').upsert({ donor_id: donor.id, location_sharing: true, updated_at: new Date().toISOString() }));
+      } catch {
+        // Non-blocking in constrained mock/test schemas
+      }
     } else {
       origin = parseLocationCoordinates(donor.location);
     }
 
-    let hospitalsRows = [];
-    const { data, error } = await db
-      .from('hospitals')
-      .select('id, name, verified, status, facility_type, parent_facility_id, accepts_voluntary_donors, daily_donor_capacity, operating_hours, address, contact_phone, location')
-      .eq('verified', true);
-
-    if (error && error.code === '42703') {
-      const retry = await db.from('hospitals').select('id, name, verified, location').eq('verified', true);
-      hospitalsRows = (retry.data || []).map(h => ({
-        ...h,
-        status: 'active',
-        facility_type: 'hospital',
-        accepts_voluntary_donors: true,
-        daily_donor_capacity: 25
-      }));
-    } else if (error) {
-      throw error;
-    } else {
-      hospitalsRows = data || [];
+    if (!hospitalId && !origin) {
+      throw badRequest('Share your GPS location first so we can find the nearest hospital.');
     }
 
-    const active = hospitalsRows.filter(h => (h.status || 'active') === 'active');
-    const filtered = includeHospitals
-      ? active
-      : active.filter(h => h.accepts_voluntary_donors || ['mini_blood_bank', 'central_blood_bank'].includes(h.facility_type));
-
-    // Count today's booked/checked-in appointments per facility
-    const todayPrefix = new Date().toISOString().slice(0, 10);
-    const bookedTodayByHospital = {};
-    try {
-      const { data: todayAppts } = await db
-        .from('donor_appointments')
-        .select('hospital_id, scheduled_at, status')
-        .in('status', ['booked', 'checked_in']);
-      (todayAppts || []).forEach(a => {
-        if (String(a.scheduled_at || '').startsWith(todayPrefix)) {
-          bookedTodayByHospital[a.hospital_id] = (bookedTodayByHospital[a.hospital_id] || 0) + 1;
-        }
-      });
-    } catch {
-      // Non-blocking
-    }
-
-    const centers = filtered.map(h => {
-      const coords = parseLocationCoordinates(h.location);
-      const distanceMeters = origin && coords
-        ? calculateHaversineDistanceMeters(origin.latitude, origin.longitude, coords.latitude, coords.longitude)
-        : null;
-      const cap = Number(h.daily_donor_capacity || 0);
-      const bookedToday = bookedTodayByHospital[h.id] || 0;
-      const remainingSlotsToday = cap > 0 ? Math.max(0, cap - bookedToday) : null;
-
-      return {
-        id: h.id,
-        name: h.name,
-        verified: Boolean(h.verified),
-        facility_type: h.facility_type || 'hospital',
-        accepts_voluntary_donors: Boolean(h.accepts_voluntary_donors),
-        daily_donor_capacity: cap,
-        bookedToday,
-        remainingSlotsToday,
-        operating_hours: h.operating_hours || null,
-        address: h.address || null,
-        contact_phone: h.contact_phone || null,
-        latitude: coords?.latitude ?? null,
-        longitude: coords?.longitude ?? null,
-        distance_meters: distanceMeters,
-        distanceKm: distanceMeters !== null ? Number((distanceMeters / 1000).toFixed(1)) : null
-      };
-    });
-
-    centers.sort((a, b) => {
-      if (a.distance_meters !== null && b.distance_meters !== null) {
-        return a.distance_meters - b.distance_meters;
-      }
-      if (a.distance_meters !== null) return -1;
-      if (b.distance_meters !== null) return 1;
-      const rank = t => (t === 'mini_blood_bank' ? 0 : t === 'central_blood_bank' ? 1 : 2);
-      return rank(a.facility_type) - rank(b.facility_type) || a.name.localeCompare(b.name);
-    });
-
-    return res.status(200).json({
+    const centers = await buildSortedCenters({
+      donor,
       origin,
-      centers
+      includeHospitals: Boolean(includeHospitals),
+      specificHospitalId: hospitalId || null
+    });
+
+    if (centers.length === 0) {
+      return res.status(404).json({
+        error: hospitalId
+          ? 'Selected hospital is not available or verified for donations.'
+          : 'No verified active donation centers or hospitals were found.'
+      });
+    }
+
+    const targetCenter = hospitalId
+      ? centers[0]
+      : centers.find(c => c.remainingSlotsToday === null || c.remainingSlotsToday > 0) || centers[0];
+
+    const effectiveDistanceMeters = Number.isFinite(Number(routeDistanceMeters)) && Number(routeDistanceMeters) > 0
+      ? Math.round(Number(routeDistanceMeters))
+      : targetCenter.distance_meters;
+
+    const estimatedEta = Number.isFinite(Number(etaMinutes)) && Number(etaMinutes) >= 5
+      ? Math.min(Math.round(Number(etaMinutes)), 720)
+      : effectiveDistanceMeters !== null
+        ? Math.max(10, Math.min(180, Math.round(((effectiveDistanceMeters / 1000) / 30) * 60) + 5))
+        : 20;
+
+    let scheduledIso;
+    if (typeof scheduledAt === 'string' && scheduledAt.trim()) {
+      const parsed = Date.parse(scheduledAt);
+      if (!Number.isFinite(parsed) || parsed <= Date.now()) {
+        throw badRequest('Choose a valid future arrival time.');
+      }
+      scheduledIso = new Date(parsed).toISOString();
+    } else {
+      scheduledIso = new Date(Date.now() + estimatedEta * 60000).toISOString();
+    }
+
+    const appointment = await result(
+      db.rpc('book_donor_appointment', {
+        p_profile_id: req.user.id,
+        p_hospital_id: targetCenter.id,
+        p_scheduled_at: scheduledIso,
+        p_appointment_id: null
+      })
+    );
+
+    const distanceLabel = effectiveDistanceMeters !== null ? `${(effectiveDistanceMeters / 1000).toFixed(1)} km` : 'nearby';
+    const noteText = typeof notes === 'string' && notes.trim()
+      ? notes.trim().slice(0, 300)
+      : `Nearest-hospital donor alert · ${distanceLabel} away · ETA ~${estimatedEta} min`;
+
+    if (appointment?.id) {
+      try {
+        await db.from('donor_appointments').update({ notes: noteText }).eq('id', appointment.id);
+      } catch {
+        // Non-blocking if column absent
+      }
+    }
+
+    emitDonorNearestPledge(targetCenter.id, {
+      appointmentId: appointment?.id || null,
+      donorId: donor.id,
+      donorBloodType: donor.blood_type || null,
+      distanceMeters: effectiveDistanceMeters,
+      etaMinutes: estimatedEta,
+      scheduledAt: scheduledIso
+    });
+
+    return res.status(201).json({
+      appointment,
+      hospital: targetCenter,
+      distanceMeters: effectiveDistanceMeters,
+      etaMinutes: estimatedEta,
+      message: `${targetCenter.name} has been alerted (${distanceLabel}, ~${estimatedEta} min ETA).`
     });
   } catch (error) {
     return portalFailure(res, error);

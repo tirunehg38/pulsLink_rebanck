@@ -1,6 +1,7 @@
 import { supabaseAdmin as db } from '../config/supabaseClient.js';
 import { badRequest, validateId, locationPoint, queryResult, routeFailure } from '../routes/routeHelpers.js';
 import { FACILITY_TYPES, isFacilityStaffRole, normalizeFacilityType } from '../utils/roles.js';
+import { parseLocationCoordinates, calculateHaversineDistanceMeters } from '../services/aiHospitalMatcher.js';
 
 function validateCoordinates(lat, lng) {
   if (
@@ -42,12 +43,16 @@ export async function getHospitals(req, res) {
     }
 
     // Spatial query if coordinates are supplied
+    let spatialOrigin = null;
+    let spatialRadius = 15000;
     if (lat !== undefined && lng !== undefined) {
       const latitude = parseFloat(lat);
       const longitude = parseFloat(lng);
       validateCoordinates(latitude, longitude);
+      spatialOrigin = { latitude, longitude };
 
       const radiusMeters = radius ? Math.min(Math.max(parseFloat(radius) || 15000, 100), 200000) : 15000;
+      spatialRadius = radiusMeters;
 
       // Try PostGIS RPC first
       try {
@@ -62,14 +67,14 @@ export async function getHospitals(req, res) {
 
         const { data: rpcData, error: rpcError } = await db.rpc('search_nearby_hospitals', rpcParams);
 
-        if (!rpcError && Array.isArray(rpcData)) {
+        if (!rpcError && Array.isArray(rpcData) && rpcData.length > 0) {
           let rows = rpcData.map(formatFacilityRow);
           if (requestedType) rows = rows.filter(r => r.facility_type === requestedType);
           if (onlyVoluntary) rows = rows.filter(r => r.accepts_voluntary_donors);
           return res.status(200).json(rows);
         }
       } catch {
-        // Fall back to direct query if RPC is missing
+        // Fall back to direct query + Haversine distance sorting if RPC is missing
       }
     }
 
@@ -91,10 +96,27 @@ export async function getHospitals(req, res) {
       hospitals = data;
     }
 
-    let formatted = (hospitals || []).map(formatFacilityRow);
+    let formatted = (hospitals || []).map(h => {
+      const base = formatFacilityRow(h);
+      const coords = parseLocationCoordinates(h.location);
+      const distanceMeters = spatialOrigin && coords
+        ? calculateHaversineDistanceMeters(spatialOrigin.latitude, spatialOrigin.longitude, coords.latitude, coords.longitude)
+        : null;
+      return {
+        ...base,
+        latitude: coords?.latitude ?? base.latitude ?? null,
+        longitude: coords?.longitude ?? base.longitude ?? null,
+        ...(distanceMeters !== null ? { distance_meters: distanceMeters } : {})
+      };
+    });
     if (verifiedOnly) formatted = formatted.filter(h => h.verified);
     if (requestedType) formatted = formatted.filter(h => h.facility_type === requestedType);
     if (onlyVoluntary) formatted = formatted.filter(h => h.accepts_voluntary_donors);
+    if (spatialOrigin) {
+      formatted = formatted
+        .filter(h => h.distance_meters === undefined || h.distance_meters <= spatialRadius)
+        .sort((a, b) => (a.distance_meters ?? Infinity) - (b.distance_meters ?? Infinity));
+    }
 
     return res.status(200).json(formatted);
   } catch (error) {

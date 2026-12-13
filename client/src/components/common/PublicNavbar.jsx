@@ -71,7 +71,7 @@ export default function PublicNavbar({
     ? dashboardPath(role, { needsDonorOnboarding, isUnassignedStaff })
     : '/donor';
 
-  const homeTarget = user ? '/landing' : '/';
+  const homeTarget = '/';
 
   const handleSection = (sectionId, navName) => {
     setInternalActiveNav(navName);
@@ -274,24 +274,34 @@ export default function PublicNavbar({
           {rightAction ? (
             rightAction
           ) : user ? (
-            <ProfileAvatarMenu
-              portalPath={myPortalPath}
-              portalLabel="Open My Portal"
-              settingsRoute={
-                role === 'donor'
-                  ? '/donor/settings'
-                  : role === 'hospital_staff' || role === 'mini_bank_staff'
-                    ? '/hospital/settings'
-                    : role === 'admin' || role === 'central_admin'
-                      ? '/admin/settings'
-                      : undefined
-              }
-              settingsLabel="Profile & Settings"
-              profileRoute={role === 'donor' ? '/donor/profile' : undefined}
-              profileRouteLabel="Digital Donor Pass"
-              onSignOutRedirect="/"
-              size={38}
-            />
+            <div className="flex items-center gap-2">
+              {role && (
+                <Link
+                  to={myPortalPath}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 text-white text-xs font-semibold shadow-sm transition-all no-underline"
+                >
+                  Open My Portal
+                </Link>
+              )}
+              <ProfileAvatarMenu
+                portalPath={myPortalPath}
+                portalLabel="Open My Portal"
+                settingsRoute={
+                  role === 'donor'
+                    ? '/donor/settings'
+                    : role === 'hospital_staff' || role === 'mini_bank_staff'
+                      ? '/hospital/settings'
+                      : role === 'admin' || role === 'central_admin'
+                        ? '/admin/settings'
+                        : undefined
+                }
+                settingsLabel="Profile & Settings"
+                profileRoute={role === 'donor' ? '/donor/profile' : undefined}
+                profileRouteLabel="Digital Donor Pass"
+                onSignOutRedirect="/"
+                size={38}
+              />
+            </div>
           ) : (
             <button
               type="button"

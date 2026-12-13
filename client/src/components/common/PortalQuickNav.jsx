@@ -107,7 +107,7 @@ export default function PortalQuickNav({
             Platform &amp; Support
           </div>
           <Link
-            to="/landing"
+            to="/"
             onClick={() => onNavigate?.()}
             className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] text-white/95 hover:bg-white/10 transition-colors no-underline"
           >
@@ -207,7 +207,7 @@ export default function PortalQuickNav({
     <>
       <div ref={wrapperRef} className="portal-topbar-actions">
         {/* Direct Home link to Landing Page — never logs out */}
-        <Link to="/landing" className="portal-home-pill" title="View Landing Page (stays signed in)">
+        <Link to="/" className="portal-home-pill" title="View Home Page (stays signed in)">
           <Globe size={14} />
           <span>Home</span>
         </Link>

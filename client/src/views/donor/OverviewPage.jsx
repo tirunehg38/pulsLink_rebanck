@@ -7,11 +7,15 @@ import {
   MapPin,
   ArrowRight,
   Crosshair,
-  HeartPulse
+  HeartPulse,
+  Send
 } from 'lucide-react';
 import { useDonorPortal } from './portalContext.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { AnimatedNumber, GlassTiltCard } from '../../components/common/InteractiveUI.jsx';
+import NearestHospitalFinder from '../../components/donor/NearestHospitalFinder.jsx';
+import { coordinates } from '../../lib/hospitalCoordinates.js';
+import { haversineKm } from '../../lib/routing.js';
 import { RealDonationTable } from './DonationHistoryPage.jsx';
 import { ActiveDispatchCard, RequestCard } from './EmergencyAlertsPage.jsx';
 import HospitalMap from './HospitalMap.jsx';
@@ -69,6 +73,7 @@ export default function OverviewPage() {
     useDonorPortal();
   const { darkMode } = useTheme();
   const [focusedHospitalId, setFocusedHospitalId] = useState(null);
+  const [finderOpen, setFinderOpen] = useState(false);
 
   const remaining = records?.daysRemaining;
   const available = records?.donor.available;
@@ -90,6 +95,11 @@ export default function OverviewPage() {
   const activeAlerts = records?.alerts || [];
   const activeDispatches = records?.activeDispatches || [];
   const alertHospitalIds = [...activeDispatches, ...activeAlerts].map((a) => a.hospital_id).filter(Boolean);
+  const firstAlertHospital = activeAlerts[0]
+    ? hospitals.find((h) => h.id === activeAlerts[0].hospital_id) || activeAlerts[0].hospitals
+    : null;
+  const firstAlertPoint = firstAlertHospital ? coordinates(firstAlertHospital) : null;
+  const firstAlertDistanceKm = position && firstAlertPoint ? haversineKm(position, firstAlertPoint) : null;
 
   return (
     <>
@@ -134,11 +144,21 @@ export default function OverviewPage() {
         <button
           type="button"
           disabled={busy || !records}
-          onClick={shareLocation}
+          onClick={() => shareLocation()}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-full bg-gradient-to-r from-[#0B5FFF] to-[#1D63FF] hover:brightness-110 text-white text-xs font-semibold shadow-md shadow-blue-500/25 transition-all cursor-pointer disabled:opacity-60 w-full sm:w-auto"
         >
           <Crosshair className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
           <span>{position ? 'Refresh GPS Location' : 'Share Current GPS'}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!records}
+          onClick={() => setFinderOpen(true)}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-full bg-gradient-to-r from-[#DC2626] to-[#E11D48] hover:brightness-110 text-white text-xs font-semibold shadow-md shadow-rose-500/25 transition-all cursor-pointer disabled:opacity-60 w-full sm:w-auto"
+        >
+          <Send className="w-3.5 h-3.5" />
+          <span>Alert Nearest Hospital</span>
         </button>
       </div>
 
@@ -254,6 +274,7 @@ export default function OverviewPage() {
             <div className="donor-alerts">
               <RequestCard
                 alert={activeAlerts[0]}
+                distanceKm={firstAlertDistanceKm}
                 isFocused={focusedHospitalId === activeAlerts[0].hospital_id}
                 onFocusMap={() =>
                   setFocusedHospitalId((prev) =>
@@ -276,6 +297,7 @@ export default function OverviewPage() {
       </div>
 
       <p className="portal-tip">Your blood bank determines final donation eligibility.</p>
+      <NearestHospitalFinder open={finderOpen} onClose={() => setFinderOpen(false)} />
     </>
   );
 }

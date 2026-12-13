@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   Building2,
@@ -23,7 +23,6 @@ import {
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../lib/api.js';
 import { supabase } from '../../lib/supabase.js';
-import { loginDestination } from '../../lib/roleRouting.js';
 import LoadingSpinner from '../common/LoadingSpinner.jsx';
 
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -32,7 +31,6 @@ const DEFAULT_COORDS = { latitude: 11.5936, longitude: 37.3908 };
 
 export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose }) {
   const navigate = useNavigate();
-  const location = useLocation();
   const { signIn } = useAuth();
 
   const [mode, setMode] = useState(initialMode);
@@ -164,16 +162,9 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
         } catch {}
       }
 
-      const { profile } = await signIn({ email: cleanEmail, password });
-      const returnUrl = location.state?.from?.pathname;
-      const targetDestination = loginDestination(profile, returnUrl);
-
-      let destination = targetDestination;
-      if (destination === '/donor') destination = '/donor/dashboard';
-      else if (destination === '/hospital') destination = '/hospital/dashboard';
-      else if (destination === '/admin') destination = '/admin/dashboard';
-
-      navigate(destination, { replace: true });
+      await signIn({ email: cleanEmail, password });
+      onClose?.();
+      navigate('/', { replace: true });
     } catch (err) {
       setError(err.message || 'Invalid email or password.');
     } finally {
@@ -237,9 +228,9 @@ export default function AuthCardModal({ isOpen, initialMode = 'signin', onClose 
           longitude: lng
         });
 
-        const { profile } = await signIn({ email: cleanEmail, password });
-        const dest = loginDestination(profile);
-        navigate(dest === '/donor' ? '/donor/dashboard' : dest, { replace: true });
+        await signIn({ email: cleanEmail, password });
+        onClose?.();
+        navigate('/', { replace: true });
       } else {
         await api.post('/api/hospitals/register-remote', {
           hospitalName: facilityName.trim(),

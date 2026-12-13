@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { api } from '../../lib/api.js';
 import { getSocket } from '../../lib/socket.js';
+import { getBrowserCoordinates } from '../../lib/routing.js';
 import { DonorPortalContext as Context } from './portalContext.js';
+
 export function DonorPortalProvider({ children }) {
   const auth = useAuth();
   const [records, setRecords] = useState(null);
@@ -21,6 +23,7 @@ export function DonorPortalProvider({ children }) {
     setNoticeType(type);
   }, []);
   const sequence = useRef(0);
+
   const reload = useCallback(async () => {
     const current = ++sequence.current;
     const results = await Promise.allSettled([
@@ -40,6 +43,7 @@ export function DonorPortalProvider({ children }) {
     setError(results.slice(0, 2).filter(result => result.status === 'rejected').map(result => result.reason.message).join(' '));
     setLoading(false);
   }, []);
+
   useEffect(() => {
     void Promise.resolve().then(reload);
     const clock = setInterval(() => setNow(Date.now()), 60000);
@@ -48,34 +52,110 @@ export function DonorPortalProvider({ children }) {
     const events = ['connect', 'alert:created', 'alert:accepted', 'alert:cancelled', 'alert:fulfilled', 'donation:confirmed', 'donor:no_show'];
     events.forEach(event => socket.on(event, reload));
     window.addEventListener('focus', reload);
-    return () => { invalidate(); clearInterval(clock); window.removeEventListener('focus', reload); events.forEach(event => socket.off(event, reload)); };
+    return () => {
+      invalidate();
+      clearInterval(clock);
+      window.removeEventListener('focus', reload);
+      events.forEach(event => socket.off(event, reload));
+    };
   }, [reload]);
+
   async function mutate(action, message) {
     setBusy(true); setNotice('', 'notice');
     try { await action(); await reload(); setNotice(message, 'notice'); return true; }
     catch (err) { setNotice(err.message, 'error'); return false; }
     finally { setBusy(false); }
   }
+
   const changeAvailability = value => mutate(() => api.patch('/api/donors/me/availability', { available: value }), 'Availability saved.');
-  const shareLocation = async () => {
+
+  const updateLocationCoordinates = useCallback(async (latitude, longitude, { silent = false } = {}) => {
     setBusy(true);
     try {
-      if (!navigator.geolocation) throw new Error('Location access is not supported by your browser.');
-      const { coords } = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 15000 }));
       await api.patch('/api/donors/me/preferences', { location_sharing: true });
-      await api.patch('/api/donors/me/location', { latitude: coords.latitude, longitude: coords.longitude });
-      setPosition([coords.latitude, coords.longitude]);
+      await api.patch('/api/donors/me/location', { latitude, longitude });
+      setPosition([latitude, longitude]);
       const [nearby, centersRes] = await Promise.all([
-        api.get(`/api/hospitals?lat=${coords.latitude}&lng=${coords.longitude}&radius=200000`),
-        api.get(`/api/donors/me/nearest-centers?includeHospitals=true&lat=${coords.latitude}&lng=${coords.longitude}`)
+        api.get(`/api/hospitals?lat=${latitude}&lng=${longitude}&radius=200000`),
+        api.get(`/api/donors/me/nearest-centers?includeHospitals=true&lat=${latitude}&lng=${longitude}`)
       ]);
       await reload();
       setHospitals(nearby);
       if (centersRes?.centers) setNearestCenters(centersRes.centers);
-      setNotice('Current location updated. Nearest Mini Blood Banks sorted by distance.', 'notice');
-    } catch (err) { setNotice(err.message || 'Location access was denied.', 'error'); }
-    finally { setBusy(false); }
-  };
+      if (!silent) {
+        setNotice('Location updated. Nearest hospitals and blood banks sorted by distance.', 'notice');
+      }
+      return { coords: { latitude, longitude }, centers: centersRes?.centers || [], recommendedNearest: centersRes?.recommendedNearest || null };
+    } catch (err) {
+      if (!silent) setNotice(err.message || 'Unable to update location.', 'error');
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }, [reload, setNotice]);
+
+  const shareLocation = useCallback(async (options = {}) => {
+    const silent = options?.silent === true;
+    const rethrow = options?.rethrow === true;
+    setBusy(true);
+    try {
+      const coords = await getBrowserCoordinates({ timeout: 15000 });
+      return await updateLocationCoordinates(coords.latitude, coords.longitude, { silent });
+    } catch (err) {
+      if (!silent) setNotice(err.message || 'Location access was denied.', 'error');
+      if (rethrow) throw err;
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }, [updateLocationCoordinates, setNotice]);
+
+  const alertNearestHospital = useCallback(async (payload = {}) => {
+    setBusy(true);
+    setNotice('', 'notice');
+    try {
+      const res = await api.post('/api/donors/me/nearest-alert', payload);
+      await reload();
+      setNotice(res?.message || 'Nearest hospital has been alerted.', 'notice');
+      return res;
+    } catch (err) {
+      setNotice(err.message || 'Unable to alert nearest hospital.', 'error');
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }, [reload, setNotice]);
+
   const donorLabel = records?.donor?.id ? `PL-${records.donor.id.replace(/-/g, '').slice(-8).toUpperCase()}` : '—';
-  return <Context.Provider value={{ ...auth, now, records, hospitals, nearestCenters, position, setPosition, search, setSearch, loading, busy, error, notice, noticeType, setNotice, reload, mutate, changeAvailability, shareLocation, donorLabel }}>{children}</Context.Provider>;
+
+  return (
+    <Context.Provider
+      value={{
+        ...auth,
+        now,
+        records,
+        hospitals,
+        nearestCenters,
+        position,
+        setPosition,
+        search,
+        setSearch,
+        loading,
+        busy,
+        error,
+        notice,
+        noticeType,
+        setNotice,
+        reload,
+        mutate,
+        changeAvailability,
+        shareLocation,
+        updateLocationCoordinates,
+        alertNearestHospital,
+        donorLabel
+      }}
+    >
+      {children}
+    </Context.Provider>
+  );
 }

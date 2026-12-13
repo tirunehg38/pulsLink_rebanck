@@ -230,28 +230,32 @@ export async function fetchEmergencyContextFromSupabase({
     if (allHospitalsError) throw allHospitalsError;
 
     if (Array.isArray(allHospitals)) {
-      for (const h of allHospitals) {
-        if (h.status === 'suspended') continue;
-        const coords = parseLocationCoordinates(h.location);
-        let dist = 0;
-        if (requestingCoords && coords) {
-          dist = calculateHaversineDistanceMeters(
-            requestingCoords.latitude,
-            requestingCoords.longitude,
-            coords.latitude,
-            coords.longitude
-          );
+      const radii = radiusMeters ? [radiusMeters, 50000, 100000].filter((r, i, a) => r >= radiusMeters && a.indexOf(r) === i) : [null];
+      for (const activeRadius of radii) {
+        for (const h of allHospitals) {
+          if (h.status === 'suspended') continue;
+          const coords = parseLocationCoordinates(h.location);
+          let dist = 0;
+          if (requestingCoords && coords) {
+            dist = calculateHaversineDistanceMeters(
+              requestingCoords.latitude,
+              requestingCoords.longitude,
+              coords.latitude,
+              coords.longitude
+            );
+          }
+          if (!activeRadius || dist <= activeRadius) {
+            candidateHospitalsList.push({
+              id: h.id,
+              name: h.name,
+              verified: Boolean(h.verified),
+              latitude: coords?.latitude ?? 0,
+              longitude: coords?.longitude ?? 0,
+              distanceMeters: dist
+            });
+          }
         }
-        if (!radiusMeters || dist <= radiusMeters) {
-          candidateHospitalsList.push({
-            id: h.id,
-            name: h.name,
-            verified: Boolean(h.verified),
-            latitude: coords?.latitude ?? 0,
-            longitude: coords?.longitude ?? 0,
-            distanceMeters: dist
-          });
-        }
+        if (candidateHospitalsList.length > 0) break;
       }
     }
   }
@@ -367,31 +371,35 @@ export async function fetchEmergencyContextFromSupabase({
     .or(`last_donation_date.is.null,last_donation_date.lte.${ninetyDaysAgo}`);
 
   if (!donorsError && Array.isArray(donorsData)) {
-    for (const d of donorsData) {
-      if (d.status === 'suspended') continue;
-      const coords = parseLocationCoordinates(d.location);
-      let dist = 0;
-      if (requestingCoords && coords) {
-        dist = calculateHaversineDistanceMeters(
-          requestingCoords.latitude,
-          requestingCoords.longitude,
-          coords.latitude,
-          coords.longitude
-        );
+    const radii = radiusMeters ? [radiusMeters, 50000, 100000].filter((r, i, a) => r >= radiusMeters && a.indexOf(r) === i) : [null];
+    for (const activeRadius of radii) {
+      for (const d of donorsData) {
+        if (d.status === 'suspended') continue;
+        const coords = parseLocationCoordinates(d.location);
+        let dist = 0;
+        if (requestingCoords && coords) {
+          dist = calculateHaversineDistanceMeters(
+            requestingCoords.latitude,
+            requestingCoords.longitude,
+            coords.latitude,
+            coords.longitude
+          );
+        }
+        if (!activeRadius || dist <= activeRadius) {
+          nearbyDonors.push({
+            donorId: d.id,
+            donorName: d.profiles?.full_name || 'Registered Donor',
+            bloodType: d.blood_type,
+            available: Boolean(d.available),
+            is_available: Boolean(d.available),
+            lastDonationDate: d.last_donation_date || null,
+            cooldownPassed: true,
+            distanceMeters: dist,
+            phoneNumber: d.profiles?.phone || d.profiles?.phone_number || null,
+          });
+        }
       }
-      if (!radiusMeters || dist <= radiusMeters) {
-        nearbyDonors.push({
-          donorId: d.id,
-          donorName: d.profiles?.full_name || 'Registered Donor',
-          bloodType: d.blood_type,
-          available: Boolean(d.available),
-          is_available: Boolean(d.available),
-          lastDonationDate: d.last_donation_date || null,
-          cooldownPassed: true,
-          distanceMeters: dist,
-          phoneNumber: d.profiles?.phone || d.profiles?.phone_number || null,
-        });
-      }
+      if (nearbyDonors.length > 0) break;
     }
   } else {
     // Try match_eligible_donors RPC fallback

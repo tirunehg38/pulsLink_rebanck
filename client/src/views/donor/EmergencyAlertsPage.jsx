@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Bell, CheckCircle2, Clock, ExternalLink, MapPin, Navigation, Phone, Radio } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useDonorPortal } from './portalContext.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
-import { googleMapsDirectionsUrl } from '../../lib/hospitalCoordinates.js';
+import { coordinates, googleMapsDirectionsUrl } from '../../lib/hospitalCoordinates.js';
+import { estimateEtaMinutes, haversineKm } from '../../lib/routing.js';
 import HospitalMap from './HospitalMap.jsx';
 
 export function ActiveDispatchCard({ dispatch, isFocused = false, onFocusMap }) {
@@ -98,10 +99,21 @@ export function ActiveDispatchCard({ dispatch, isFocused = false, onFocusMap }) 
   );
 }
 
-export function RequestCard({ alert, isFocused = false, onFocusMap }) {
+const ETA_CHOICES = [10, 15, 20, 30, 45, 60];
+
+function nearestEtaChoice(minutes) {
+  if (!Number.isFinite(minutes)) return 15;
+  return ETA_CHOICES.reduce((best, curr) =>
+    Math.abs(curr - minutes) < Math.abs(best - minutes) ? curr : best
+  );
+}
+
+export function RequestCard({ alert, isFocused = false, onFocusMap, distanceKm = null, computedRouteEta = null }) {
   const { records, busy, mutate } = useDonorPortal();
   const { darkMode } = useTheme();
-  const [eta, setEta] = useState(15);
+  const [etaOverride, setEtaOverride] = useState(null);
+  const autoEta = computedRouteEta ?? (distanceKm !== null ? estimateEtaMinutes(distanceKm) : 15);
+  const eta = etaOverride ?? nearestEtaChoice(autoEta);
   const canAccept = records && records.donor.available && records.daysRemaining === 0;
 
   return (
@@ -145,6 +157,12 @@ export function RequestCard({ alert, isFocused = false, onFocusMap }) {
         <div>
           <h2>{alert.hospitals?.name || 'Hospital'}</h2>
           <p>{alert.units_needed} units requested</p>
+          {distanceKm !== null && (
+            <small className="block font-semibold text-[#1D63FF] mt-0.5">
+              <MapPin size={12} className="inline mr-1" />
+              {distanceKm.toFixed(1)} km away · ~{autoEta} min estimated drive
+            </small>
+          )}
           <small>
             <Clock size={13} /> {new Date(alert.created_at).toLocaleString()}
           </small>
@@ -154,11 +172,11 @@ export function RequestCard({ alert, isFocused = false, onFocusMap }) {
       <div className="donor-alert-actions">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] font-semibold opacity-75 mr-1">ETA:</span>
-          {[10, 15, 20, 30, 45, 60].map((value) => (
+          {ETA_CHOICES.map((value) => (
             <button
               key={value}
               type="button"
-              onClick={() => setEta(value)}
+              onClick={() => setEtaOverride(value)}
               className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
                 eta === value
                   ? 'bg-[#1D63FF] text-white border-transparent shadow-xs'
@@ -211,6 +229,16 @@ export default function EmergencyAlertsPage() {
   const { records, search, hospitals, position } = useDonorPortal();
   const [filter, setFilter] = useState('all');
   const [focusedHospitalId, setFocusedHospitalId] = useState(null);
+  const [routeInfo, setRouteInfo] = useState(null);
+
+  const hospitalById = useMemo(() => new Map((hospitals || []).map((h) => [h.id, h])), [hospitals]);
+
+  const distanceForHospital = (hospitalId, embeddedHospital) => {
+    if (!position) return null;
+    const hosp = hospitalById.get(hospitalId) || embeddedHospital;
+    const pt = hosp ? coordinates(hosp) : null;
+    return pt ? haversineKm(position, pt) : null;
+  };
 
   const allAlerts = records?.alerts || [];
   const activeDispatches = (records?.activeDispatches || []).filter((item) =>
@@ -226,10 +254,24 @@ export default function EmergencyAlertsPage() {
         : filter === 'type'
           ? alert.blood_type === records?.donor.blood_type
           : true
-    );
+    )
+    .map((alert) => ({
+      ...alert,
+      _distanceKm: distanceForHospital(alert.hospital_id, alert.hospitals)
+    }))
+    .sort((a, b) => {
+      if (a._distanceKm !== null && b._distanceKm !== null) return a._distanceKm - b._distanceKm;
+      if (a._distanceKm !== null) return -1;
+      if (b._distanceKm !== null) return 1;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
 
   const activeFocusId = focusedHospitalId || activeDispatches[0]?.hospital_id || alerts[0]?.hospital_id || null;
   const alertHospitalIds = [...activeDispatches, ...alerts].map((a) => a.hospital_id).filter(Boolean);
+
+  useEffect(() => {
+    setRouteInfo(null);
+  }, [activeFocusId]);
 
   return (
     <>
@@ -268,6 +310,16 @@ export default function EmergencyAlertsPage() {
             <RequestCard
               key={alert.id}
               alert={alert}
+              distanceKm={
+                routeInfo && routeInfo.hospitalId === alert.hospital_id
+                  ? routeInfo.distanceKm
+                  : alert._distanceKm
+              }
+              computedRouteEta={
+                routeInfo && routeInfo.hospitalId === alert.hospital_id
+                  ? routeInfo.durationMin
+                  : null
+              }
               isFocused={activeFocusId === alert.hospital_id}
               onFocusMap={() => setFocusedHospitalId(alert.hospital_id)}
             />
@@ -298,6 +350,7 @@ export default function EmergencyAlertsPage() {
             focusedHospitalId={activeFocusId}
             alertHospitalIds={alertHospitalIds}
             onSelectHospital={(h) => setFocusedHospitalId(h.id)}
+            onRouteComputed={setRouteInfo}
           />
         </section>
       </div>
